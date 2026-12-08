@@ -161,6 +161,18 @@ html.verrou #scene{cursor:not-allowed}
 #visionneuse.annoter #visCorps{touch-action:none}
 #visionneuse.annoter .visPage{cursor:crosshair}
 .visTexteEdit{position:absolute;z-index:2;margin:0;padding:0 1px;border:1.5px dashed #1971c2;border-radius:3px;background:rgba(255,255,255,.55);outline:none;resize:none;overflow:hidden;white-space:pre;font-family:"Segoe UI",system-ui,sans-serif;box-sizing:content-box;touch-action:auto}
+button.choixCouleur{position:relative}
+button.choixCouleur::after{content:'▾';position:absolute;right:-3px;bottom:-5px;font-size:11px;color:var(--texte2);background:var(--barre);border-radius:6px;line-height:1;padding:0 1px}
+#palette{position:fixed;z-index:70;display:none;flex-direction:column;gap:8px;padding:12px;background:var(--surface);border:1px solid var(--bord);border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.22);width:272px;color:var(--texte)}
+#palette .grille{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+#palette .titre{font-size:12px;color:var(--doux);display:flex;justify-content:space-between;align-items:center}
+#palette .titre button{min-width:0;height:24px;font-size:12px;padding:0 6px;color:#1971c2}
+#palette .pc{position:relative;width:34px;height:34px;min-width:0;padding:0;border-radius:50%;border:3px solid var(--surface);box-shadow:0 0 0 1px var(--champ)}
+#palette .pc.actif{box-shadow:0 0 0 3px var(--actifBord)}
+#palette .pc .x{position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:50%;background:#e03131;color:#fff;font-size:11px;line-height:18px;display:none}
+#palette.modif .pc .x{display:block}
+#palette .ajout{border:2px dashed var(--champ);box-shadow:none;background:transparent!important;font-size:18px;color:var(--doux)}
+#palette input[type=color]{position:absolute;opacity:0;width:0;height:0;pointer-events:none}
 #barreSel{position:fixed;z-index:9;display:none;gap:2px;padding:3px;background:var(--barre);border:1px solid var(--bord);border-radius:12px;box-shadow:0 3px 12px var(--ombre);user-select:none}
 #barreSel button{min-width:46px;height:44px;padding:2px 5px}
 #barreSel button .ic{font-size:18px;height:20px}
@@ -199,6 +211,7 @@ html.verrou #scene{cursor:not-allowed}
 <div id="barreBasG" class="barre"><div id="etat">…</div><span id="nomDossier"></span></div>
 <div id="message"></div>
 <div id="barreSel"></div>
+<div id="palette"></div>
 <button type="button" id="bRetour" title="Revenir où j'étais avant de suivre le lien">← Retour</button>
 <div id="choix"></div>
 <div id="panneauSignets"><div class="entete"><b>🔖 Signets</b><button type="button" id="bFermerSignets" title="Fermer la liste (L)">✕</button></div>
@@ -256,7 +269,9 @@ const TAILLES_TEXTE = { petit: 16, moyen: 24, grand: 36, titre: 56 }; // px à l
 const NOMS_TAILLES = { petit: 'Petit', moyen: 'Moyen', grand: 'Grand', titre: 'Titre' };
 const COULEURS = [
   ['#1e1e1e', 'Noir'], ['#1971c2', 'Bleu'], ['#e03131', 'Rouge'], ['#2f9e44', 'Vert'],
-  ['#f08c00', 'Orange'], ['#7048e8', 'Violet'], ['#c2255c', 'Rose'], ['#868e96', 'Gris']
+  ['#f08c00', 'Orange'], ['#7048e8', 'Violet'], ['#c2255c', 'Rose'], ['#868e96', 'Gris'],
+  ['#8d5a2b', 'Brun'], ['#f59f00', 'Jaune'], ['#74b816', 'Vert lime'], ['#0c8599', 'Sarcelle'],
+  ['#22b8cf', 'Cyan'], ['#4263eb', 'Indigo'], ['#ae3ec9', 'Mauve'], ['#f06595', 'Rose vif']
 ];
 const POLICE = '"Segoe UI", system-ui, sans-serif';
 // Couleurs du tableau selon le thème (clair / sombre). Les photos et pages de PDF gardent leurs vraies couleurs.
@@ -347,7 +362,7 @@ function calculerBoite(el) {
     }
     const e = el.echelle, h = el.epaisseur / 2 * (el.pression ? 1.7 : 1);
     el._b = { x0: el.x + x0 * e - h, y0: el.y + y0 * e - h, x1: el.x + x1 * e + h, y1: el.y + y1 * e + h };
-  } else if (estMedia(el)) {
+  } else if (estMedia(el) || el.type === 'section') {
     el._b = { x0: el.x, y0: el.y, x1: el.x + el.largeur, y1: el.y + el.hauteur };
   } else if (el.type === 'texte') {
     ctxMesure.font = '100px ' + POLICE;
@@ -460,12 +475,19 @@ function dessinerGrille(c) {
 
 function dessinerScene(c) {
   c.setTransform(1, 0, 0, 1, 0, 0);
-  c.fillStyle = T.fond; c.fillRect(0, 0, cache.width, cache.height);
+  c.fillStyle = exportEnCours ? '#ffffff' : T.fond; c.fillRect(0, 0, c.canvas.width, c.canvas.height);
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  dessinerGrille(c);
+  if (!exportEnCours) dessinerGrille(c);
   pagesVisibles = new Set();
   const v = versMonde(0, 0), v2 = versMonde(W, H);
+  for (const el of elements) if (el.type === 'section') {     // les sections d'abord, sous tout le reste
+    let dx = 0, dy = 0, s = el;
+    if (geste && (geste.type === 'redim' || geste.type === 'redimSection') && geste.apercus && geste.apercus.has(el.id)) s = geste.apercus.get(el.id);
+    else if (deplacement && deplacement.ids.has(el.id)) { dx = deplacement.dx; dy = deplacement.dy; }
+    dessinerSection(c, s, dx, dy);
+  }
   for (const el of elements) {
+    if (el.type === 'section') continue;
     if (edition && el.id === edition.id) continue;
     let dx = 0, dy = 0;
     if (deplacement && deplacement.ids.has(el.id)) { dx = deplacement.dx; dy = deplacement.dy; }
@@ -608,7 +630,7 @@ function dessinerSurcouche(c) {
     const dx = deplacement ? deplacement.dx : 0, dy = deplacement ? deplacement.dy : 0;
     c.save(); c.strokeStyle = '#1971c2'; c.lineWidth = 1.2; c.setLineDash([5, 4]);
     let tot = null, nb = 0;
-    const apercus = geste && geste.type === 'redim' ? geste.apercus : null;
+    const apercus = geste && (geste.type === 'redim' || geste.type === 'redimSection') ? geste.apercus : null;
     for (const id of selection) {
       const el = (apercus && apercus.get(id)) || parId.get(id); if (!el || !el._b) continue;
       const b = el._b;
@@ -632,9 +654,18 @@ function dessinerSurcouche(c) {
     }
     c.restore();
   }
+  if (vueLiens) dessinerFlechesLiens(c);
   dessinerLiaisons(c);
+  if (geste && geste.type === 'nouvelleSection') {
+    const x0 = ecranX(Math.min(geste.m0.x, geste.m1.x)), y0 = ecranY(Math.min(geste.m0.y, geste.m1.y)), x1 = ecranX(Math.max(geste.m0.x, geste.m1.x)), y1 = ecranY(Math.max(geste.m0.y, geste.m1.y));
+    c.save(); c.strokeStyle = encre(couleurSection()); c.lineWidth = 2; c.setLineDash([8, 5]); rectArrondi(c, x0, y0, x1 - x0, y1 - y0, 10); c.stroke(); c.restore();
+  }
   // Cadre de sélection
-  if (geste && geste.type === 'cadre') {
+  if (geste && geste.type === 'cadre' && geste.lasso) {
+    c.save(); c.beginPath();
+    geste.chemin.forEach((q, i) => i ? c.lineTo(ecranX(q.x), ecranY(q.y)) : c.moveTo(ecranX(q.x), ecranY(q.y)));
+    c.closePath(); c.fillStyle = 'rgba(25,113,194,.08)'; c.fill(); c.strokeStyle = '#1971c2'; c.lineWidth = 1.5; c.setLineDash([6, 4]); c.stroke(); c.restore();
+  } else if (geste && geste.type === 'cadre') {
     const x0 = ecranX(Math.min(geste.m0.x, geste.m1.x)), y0 = ecranY(Math.min(geste.m0.y, geste.m1.y));
     const x1 = ecranX(Math.max(geste.m0.x, geste.m1.x)), y1 = ecranY(Math.max(geste.m0.y, geste.m1.y));
     c.fillStyle = 'rgba(25,113,194,.08)'; c.fillRect(x0, y0, x1 - x0, y1 - y0);
@@ -664,6 +695,7 @@ function elementSous(m, tol, filtre) {
     const el = elements[i], b = el._b;
     if (filtre && !filtre(el)) continue;
     if (m.x < b.x0 - tol || m.x > b.x1 + tol || m.y < b.y0 - tol || m.y > b.y1 + tol) continue;
+    if (el.type === 'section') { if (toucheSection(el, m, tol)) return el; continue; }
     if (el.type !== 'trait' || toucheTrait(el, m, tol)) return el;
   }
   return null;
@@ -674,6 +706,7 @@ function elementsDansCadre(a, b) {
   for (const el of elements) {
     const bb = el._b;
     if (bb.x1 < x0 || bb.x0 > x1 || bb.y1 < y0 || bb.y0 > y1) continue;
+    if (el.type === 'section') { if (bb.x0 >= x0 && bb.x1 <= x1 && bb.y0 >= y0 && bb.y1 <= y1) res.push(el); continue; }
     if (el.type !== 'trait') { res.push(el); continue; }
     if (bb.x0 >= x0 && bb.x1 <= x1 && bb.y0 >= y0 && bb.y1 <= y1) { res.push(el); continue; }
     const e = el.echelle, p = el.points, st = el.pression ? 3 : 2;
@@ -709,7 +742,7 @@ function couperTrait(el, m, r) {
 }
 function effacerAutour(sx, sy) {
   const m = versMonde(sx, sy), r = GOMMES[etat.gommeIdx] / 2 / cam.z;
-  const cand = elements.filter(el => (!estMedia(el) || el.type === 'formule') && !(el._b.x1 < m.x - r || el._b.x0 > m.x + r || el._b.y1 < m.y - r || el._b.y0 > m.y + r));
+  const cand = elements.filter(el => el.type !== 'section' && (!estMedia(el) || el.type === 'formule') && !(el._b.x1 < m.x - r || el._b.x0 > m.x + r || el._b.y1 < m.y - r || el._b.y0 > m.y + r));
   for (const el of cand) {
     let morceaux = null;
     if (el.type === 'texte' || el.type === 'formule') {
@@ -1029,6 +1062,10 @@ function ouvrirImport() { entreeFichier.click(); }
 // Les annotations posées sur une page/photo bougent avec elle.
 function idsADeplacer() {
   const ids = new Set(selection);
+  for (const s of elementsSelectionnes()) if (s.type === 'section') {
+    const b = s._b;
+    for (const el of elements) if (!ids.has(el.id) && el._b.x0 >= b.x0 && el._b.x1 <= b.x1 && el._b.y0 >= b.y0 && el._b.y1 <= b.y1) ids.add(el.id);
+  }
   const medias = elementsSelectionnes().filter(estMedia);
   if (medias.length) for (const el of elements) {
     if (ids.has(el.id) || estMedia(el)) continue;
@@ -1057,6 +1094,245 @@ function surPoignee(p, large) {
   const r = large ? 22 : 13;
   return Math.abs(p.x - ecranX(b.x1) - DECALAGE_POIGNEE) <= r && Math.abs(p.y - ecranY(b.y1) - DECALAGE_POIGNEE) <= r ? b : null;
 }
+/* ---------- Palette de couleurs (un seul bouton ouvre la palette) ----------
+   Couleurs prédéfinies + « Mes couleurs » (ajoutées avec le sélecteur du système, gardées dans localStorage). */
+function lireCouleursPerso(cle) { try { return JSON.parse(localStorage.getItem('sb_couleurs_' + cle)) || []; } catch (_) { return []; } }
+function garderCouleursPerso(cle, l) { try { localStorage.setItem('sb_couleurs_' + cle, JSON.stringify(l.slice(0, 18))); } catch (_) {} }
+let paletteOuverte = null;
+function fermerPalette() { if (!paletteOuverte) return; $('#palette').style.display = 'none'; $('#palette').classList.remove('modif'); paletteOuverte = null; }
+function ouvrirPalette(ancre, opt) {
+  if (paletteOuverte && paletteOuverte.ancre === ancre) { fermerPalette(); return; }
+  const pal = $('#palette'); paletteOuverte = { ancre, opt };
+  const dessiner = () => {
+    const perso = lireCouleursPerso(opt.cle), act = (opt.actuelle || '').toLowerCase();
+    pal.innerHTML = `<div class="titre"><span>Couleurs</span></div><div class="grille" data-g="pre"></div>
+      <div class="titre"><span>Mes couleurs</span>${perso.length ? '<button type="button" data-a="modif">Modifier</button>' : ''}</div><div class="grille" data-g="perso"></div>`;
+    const pc = (g, c, nom, perso) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pc' + (c.toLowerCase() === act ? ' actif' : ''); b.style.background = opt.brut ? c : encre(c); b.title = nom || c;
+      if (perso) { const x = document.createElement('span'); x.className = 'x'; x.textContent = '✕'; b.appendChild(x); }
+      b.onclick = () => {
+        if (perso && pal.classList.contains('modif')) { garderCouleursPerso(opt.cle, lireCouleursPerso(opt.cle).filter(k => k !== c)); dessiner(); pal.classList.add('modif'); return; }
+        opt.choisir(c); fermerPalette();
+      };
+      g.appendChild(b);
+    };
+    const gp = pal.querySelector('[data-g=pre]'), gm = pal.querySelector('[data-g=perso]');
+    for (const [c, nom] of opt.presets) pc(gp, c, nom === 'Noir' && sombre && !opt.brut ? 'Blanc (noir en mode clair)' : nom, false);
+    for (const c of perso) pc(gm, c, c, true);
+    const aj = document.createElement('button'); aj.type = 'button'; aj.className = 'pc ajout'; aj.title = 'Ajouter une couleur à moi'; aj.textContent = '+';
+    const inp = document.createElement('input'); inp.type = 'color'; inp.value = /^#[0-9a-f]{6}$/i.test(act) ? act : '#1971c2';
+    inp.addEventListener('change', () => { const c = inp.value.toLowerCase(), l = lireCouleursPerso(opt.cle).filter(k => k !== c); l.unshift(c); garderCouleursPerso(opt.cle, l); opt.choisir(c); fermerPalette(); });
+    aj.onclick = () => inp.click(); aj.appendChild(inp); gm.appendChild(aj);
+    const bm = pal.querySelector('[data-a=modif]'); if (bm) bm.onclick = () => { pal.classList.toggle('modif'); bm.textContent = pal.classList.contains('modif') ? 'Terminé' : 'Modifier'; };
+  };
+  dessiner();
+  pal.style.display = 'flex';
+  const r = ancre.getBoundingClientRect(), w = pal.offsetWidth, h = pal.offsetHeight;
+  let x = borne(r.left + r.width / 2 - w / 2, 6, innerWidth - w - 6), y = r.bottom + 8;
+  if (y + h > innerHeight - 6) y = Math.max(6, r.top - h - 8);
+  pal.style.left = x + 'px'; pal.style.top = y + 'px';
+}
+window.addEventListener('pointerdown', e => { if (paletteOuverte && !e.target.closest('#palette') && !paletteOuverte.ancre.contains(e.target)) fermerPalette(); }, true);
+window.addEventListener('keydown', e => { if (paletteOuverte && e.key === 'Escape') { e.stopPropagation(); fermerPalette(); } }, true);
+
+/* ---------- Sections : grands cadres nommés ----------
+   { type:'section', x, y, largeur, hauteur, nom, couleur }. Dessinées sous tout le reste. Leur titre reste
+   lisible quand on dézoome (étiquette au centre) et reste en haut de l'écran quand on est dedans. On les prend
+   par le bord ou la bande du titre ; déplacer une section déplace ce qu'elle contient. */
+function couleurSection() { return etat.couleur === '#1e1e1e' ? '#1971c2' : etat.couleur; }
+function rgba(hex, a) { const h = hex.replace('#', ''), n = parseInt(h.length === 3 ? h.replace(/./g, x => x + x) : h, 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; }
+function toucheSection(el, m, tol) {
+  const b = el._b, sw = (b.x1 - b.x0) * cam.z, bord = tol + 10 / cam.z;
+  if (sw < 260 || (b.y1 - b.y0) * cam.z < 120) return true;                    // petite à l'écran : toute la section
+  if (m.y - b.y0 < 44 / cam.z) return true;                                    // bande du titre
+  return m.x - b.x0 < bord || b.x1 - m.x < bord || m.y - b.y0 < bord || b.y1 - m.y < bord;
+}
+function dessinerSection(c, el, dx, dy) {
+  const x0 = ecranX(el.x + dx), y0 = ecranY(el.y + dy), w = el.largeur * cam.z, h = el.hauteur * cam.z;
+  if (x0 > W || y0 > H || x0 + w < 0 || y0 + h < 0 || (w < 2 && h < 2)) return;
+  const coul = encre(el.couleur);
+  c.save();
+  const r = exportEnCours ? Math.min(w, h) / 40 : Math.min(14, w / 8, h / 8);
+  rectArrondi(c, x0, y0, w, h, r); c.fillStyle = rgba(coul, sombre ? 0.07 : 0.045); c.fill();
+  c.strokeStyle = rgba(coul, 0.65); c.lineWidth = exportEnCours ? Math.max(2, w / 500) : w > 60 ? 2 : 1; c.stroke();
+  const nom = el.nom || 'Section';
+  if (w >= 260 && h >= 120) {                                   // grande : titre en haut, qui reste visible quand on est dedans
+    const fs = exportEnCours ? w / 24 : borne(w / 22, 15, 30);
+    c.font = `700 ${fs}px ${POLICE}`;
+    const tw = Math.min(c.measureText(nom).width, w - 32), haut = exportEnCours ? 0 : (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--basBarre')) || 60);
+    const tx = borne(12, x0 + 14, x0 + w - tw - 14), ty = borne(haut + 10, y0 + 10, y0 + h - fs - 14);
+    c.fillStyle = rgba(coul, 0.12); rectArrondi(c, tx - 8, ty - 4, tw + 16, fs + 10, 8); c.fill();
+    c.fillStyle = coul; c.textBaseline = 'top'; c.save(); c.beginPath(); c.rect(tx, ty - 4, tw, fs + 10); c.clip(); c.fillText(nom, tx, ty + 1); c.restore();
+  } else {                                                      // petite : nom au centre, comme sur une carte
+    const fs = Math.min(w / (nom.length * 0.58 + 0.6), h * 0.45, 40);
+    if (fs >= 6) {
+      c.font = `700 ${fs}px ${POLICE}`; c.fillStyle = coul; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(nom, x0 + w / 2, y0 + h / 2); c.textAlign = 'start';
+    }
+  }
+  c.restore(); c.textBaseline = 'alphabetic';
+}
+function demanderTexte(titre, valeur, aide) {
+  return new Promise(res => {
+    const d = $('#choix');
+    d.innerHTML = `<div class="carte"><h2>${titre}</h2><input class="champEtiq" autocomplete="off">${aide ? `<p class="aide">${aide}</p>` : ''}
+      <div class="boutons" style="flex-direction:row;justify-content:flex-end;margin-top:14px"><button data-m="" class="second">Annuler</button><button data-m="ok">✓ OK</button></div></div>`;
+    const ch = d.querySelector('input'); ch.value = valeur || '';
+    d.style.display = 'flex'; setTimeout(() => { ch.focus(); ch.select(); }, 30);
+    const fin = v => { d.style.display = 'none'; res(v); };
+    ch.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') fin(ch.value.trim()); if (e.key === 'Escape') fin(null); });
+    d.querySelector('[data-m=ok]').onclick = () => fin(ch.value.trim());
+    d.querySelector('[data-m=""]').onclick = () => fin(null);
+  });
+}
+async function creerSection(x, y, w, h) {
+  if (lectureSeule) return;
+  const n = elements.filter(e => e.type === 'section').length + 1;
+  const nom = await demanderTexte('▭ Nom de la section', `Section ${n}`, 'Ex. « MPU 1015 — Chapitre 3 ». Tout ce qui est dans le cadre bouge avec lui.');
+  if (nom === null) return;
+  const el = { id: nouvelId(), type: 'section', ordre: prochainOrdre++, x, y, largeur: w, hauteur: h, nom: nom || `Section ${n}`, couleur: couleurSection() };
+  calculerBoite(el); executer({ retirer: [], ajouter: [el] });
+  choisirOutil('selection'); selection = new Set([el.id]); majBoutons(); demanderRendu();
+}
+async function renommerSection(el) {
+  if (lectureSeule) return;
+  const nom = await demanderTexte('▭ Renommer la section', el.nom); if (!nom || nom === el.nom) return;
+  const c = copie(el); c.nom = nom; calculerBoite(c); executer({ retirer: [el], ajouter: [c] });
+}
+
+/* ---------- Vue des liens : flèches entre les éléments liés (bouton 🕸️ Liens) ---------- */
+let vueLiens = (() => { try { return localStorage.getItem('sb_vue_liens') === '1'; } catch (_) { return false; } })();
+function basculerVueLiens() {
+  vueLiens = !vueLiens; try { localStorage.setItem('sb_vue_liens', vueLiens ? '1' : '0'); } catch (_) {}
+  if (boutons.vueLiens) boutons.vueLiens.classList.toggle('actif', vueLiens);
+  message(vueLiens ? (liaisonsM.size ? `🕸️ ${liaisonsM.size} lien${liaisonsM.size > 1 ? 's' : ''} affiché${liaisonsM.size > 1 ? 's' : ''} en flèches.` : '🕸️ Vue des liens activée (aucun lien pour l\'instant : sélectionne quelque chose puis 🔗 Lier).') : 'Vue des liens masquée.');
+  demanderRendu();
+}
+function dessinerFlechesLiens(c) {
+  for (const L of liaisonsM.values()) {
+    const bd = boiteIds(L.de), bv = boiteIds(L.vers); if (!bd || !bv) continue;
+    const a = { x: ecranX((bd.x0 + bd.x1) / 2), y: ecranY((bd.y0 + bd.y1) / 2) }, b = { x: ecranX((bv.x0 + bv.x1) / 2), y: ecranY((bv.y0 + bv.y1) / 2) };
+    // points de départ/arrivée au bord des boîtes
+    const bordBoite = (bb, p, q) => { const x0 = ecranX(bb.x0), x1 = ecranX(bb.x1), y0 = ecranY(bb.y0), y1 = ecranY(bb.y1), dx = q.x - p.x, dy = q.y - p.y;
+      let t = 1; if (dx) t = Math.min(t, Math.abs(((dx > 0 ? x1 : x0) - p.x) / dx)); if (dy) t = Math.min(t, Math.abs(((dy > 0 ? y1 : y0) - p.y) / dy)); return { x: p.x + dx * t, y: p.y + dy * t }; };
+    const pa = bordBoite(bd, a, b), pb = bordBoite(bv, b, a), d = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+    if (d < 4) continue;
+    const nx = -(pb.y - pa.y) / d, ny = (pb.x - pa.x) / d, k = Math.min(d * 0.18, 120);
+    const cx = (pa.x + pb.x) / 2 + nx * k, cy = (pa.y + pb.y) / 2 + ny * k;
+    c.save(); c.strokeStyle = 'rgba(112,72,232,.75)'; c.fillStyle = 'rgba(112,72,232,.85)'; c.lineWidth = 2; c.setLineDash([]);
+    c.beginPath(); c.moveTo(pa.x, pa.y); c.quadraticCurveTo(cx, cy, pb.x, pb.y); c.stroke();
+    const ang = Math.atan2(pb.y - cy, pb.x - cx), t = 11;
+    c.beginPath(); c.moveTo(pb.x, pb.y); c.lineTo(pb.x - t * Math.cos(ang - 0.4), pb.y - t * Math.sin(ang - 0.4)); c.lineTo(pb.x - t * Math.cos(ang + 0.4), pb.y - t * Math.sin(ang + 0.4)); c.closePath(); c.fill();
+    c.beginPath(); c.arc(pa.x, pa.y, 3.5, 0, Math.PI * 2); c.fill();
+    c.restore();
+  }
+}
+
+/* ---------- Lasso : entourer librement pour sélectionner (un glissé presque droit reste un rectangle) ---------- */
+function estLasso(g) {
+  const ch = g.chemin; if (!ch || ch.length < 8) return false;
+  let L = 0; for (let i = 1; i < ch.length; i++) L += Math.hypot(ch[i].x - ch[i - 1].x, ch[i].y - ch[i - 1].y);
+  const a = ch[0], b = ch[ch.length - 1], d = Math.hypot(b.x - a.x, b.y - a.y);
+  return L * cam.z > 80 && L > 2.2 * d;
+}
+function dansPolygone(x, y, poly) {
+  let dedans = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) dedans = !dedans;
+  }
+  return dedans;
+}
+function elementsDansLasso(chemin) {
+  const pas = Math.max(1, Math.floor(chemin.length / 120)), poly = chemin.filter((_, i) => i % pas === 0);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const q of poly) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+  const res = [];
+  for (const el of elements) {
+    const b = el._b; if (b.x1 < x0 || b.x0 > x1 || b.y1 < y0 || b.y0 > y1) continue;
+    if (el.type === 'section') { if (dansPolygone(b.x0, b.y0, poly) && dansPolygone(b.x1, b.y0, poly) && dansPolygone(b.x0, b.y1, poly) && dansPolygone(b.x1, b.y1, poly)) res.push(el); continue; }
+    if (el.type === 'trait') {
+      const p = el.points, st = el.pression ? 3 : 2, n = p.length / st, saut = Math.max(1, Math.floor(n / 24)); let dedans = 0, tot = 0;
+      for (let i = 0; i < n; i += saut) { tot++; if (dansPolygone(el.x + p[i * st] * el.echelle, el.y + p[i * st + 1] * el.echelle, poly)) dedans++; }
+      if (dedans / tot >= 0.5) res.push(el); continue;
+    }
+    if (dansPolygone((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, poly)) res.push(el);
+  }
+  return res;
+}
+
+/* ---------- Exporter une zone du tableau (image PNG ou PDF) ---------- */
+let exportEnCours = false;
+async function livrerFichier(fichier) {
+  if (ECRAN_TACTILE && navigator.canShare && navigator.canShare({ files: [fichier] })) {
+    try { await navigator.share({ files: [fichier], title: fichier.name }); return 'partage'; } catch (err) { if (err.name === 'AbortError') return 'annule'; }
+  }
+  const url = URL.createObjectURL(fichier), lien = document.createElement('a');
+  lien.href = url; lien.download = fichier.name; document.body.appendChild(lien); lien.click(); lien.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return 'telecharge';
+}
+function chargementsEnCours() {
+  if (attenteRendu.size || renduPdfActif) return true;
+  for (const m of [cacheImages, cachePdf]) for (const e of m.values()) if (e && e.etat === 'chargement') return true;
+  return false;
+}
+function rendreZone(b, longCote) {
+  const w = b.x1 - b.x0, h = b.y1 - b.y0, k = longCote / Math.max(w, h);
+  const cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
+  const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+  const sauve = { cam: { ...cam }, W, H, dpr, T, sombre, pv: pagesVisibles };
+  try {
+    exportEnCours = true; T = THEMES.clair; sombre = false;
+    W = cw; H = ch; dpr = 1; cam = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, z: k };
+    dessinerScene(cv.getContext('2d'));
+  } finally {
+    exportEnCours = false; cam = sauve.cam; W = sauve.W; H = sauve.H; dpr = sauve.dpr; T = sauve.T; sombre = sauve.sombre;
+    sceneSale = true; demanderRendu();
+  }
+  return cv;
+}
+async function exporterZone() {
+  const els = elementsSelectionnes(); if (!els.length) return;
+  const ids = idsADeplacer(), b0 = boiteIds(ids), w = b0.x1 - b0.x0, h = b0.y1 - b0.y0, marge = Math.max(w, h) * 0.04;
+  const b = { x0: b0.x0 - marge, y0: b0.y0 - marge, x1: b0.x1 + marge, y1: b0.y1 + marge };
+  const sec = els.length === 1 && els[0].type === 'section' ? els[0] : null;
+  const base = (sec ? sec.nom : 'Tableau ' + new Date().toISOString().slice(0, 10)).replace(/[\\/:*?"<>|]+/g, '-');
+  const format = await new Promise(res => {
+    const d = $('#choix');
+    d.innerHTML = `<div class="carte"><h2>⬇ Exporter cette zone</h2><div class="boutons">
+      <button data-m="png">🖼️ Image (PNG)<small>Pour l'envoyer ou la coller ailleurs</small></button>
+      <button data-m="pdf">📄 PDF<small>Une page, pour l'imprimer ou l'envoyer</small></button>
+      <button data-m="" class="second">Annuler</button></div></div>`;
+    d.style.display = 'flex';
+    d.querySelectorAll('button').forEach(x => x.onclick = () => { d.style.display = 'none'; res(x.dataset.m || null); });
+  });
+  if (!format) return;
+  message('⏳ Préparation de l\'export…', 0);
+  try {
+    const long = 3000;
+    rendreZone(b, long);                                       // 1er passage : lance le chargement des photos/pages à cette taille
+    const t0 = performance.now();
+    await new Promise(r => setTimeout(r, 400));
+    while (chargementsEnCours() && performance.now() - t0 < 8000) await new Promise(r => setTimeout(r, 200));
+    const cv = rendreZone(b, long);
+    const png = await new Promise(r => cv.toBlob(r, 'image/png'));
+    let fichier;
+    if (format === 'png') fichier = new File([png], base + '.png', { type: 'image/png' });
+    else {
+      if (!promessePdfLib) promessePdfLib = chargerScript('lib/pdf-lib.min.js').catch(err => { promessePdfLib = null; throw err; });
+      await promessePdfLib;
+      const doc = await window.PDFLib.PDFDocument.create(), img = await doc.embedPng(await png.arrayBuffer());
+      const pw = cv.width >= cv.height ? 842 : 842 * cv.width / cv.height, ph = pw * cv.height / cv.width;
+      doc.addPage([pw, ph]).drawImage(img, { x: 0, y: 0, width: pw, height: ph });
+      fichier = new File([await doc.save()], base + '.pdf', { type: 'application/pdf' });
+    }
+    message('');
+    const r = await livrerFichier(fichier);
+    if (r === 'telecharge') message(`⬇ « ${fichier.name} » téléchargé.`, 4000);
+  } catch (err) { console.warn(err); message('⚠ Export impossible : ' + err.message, 6000); }
+}
+
 /* ---------- Copier / coller / dupliquer ---------- */
 let pressePapiers = null;   // { els: [copies], liaisons: [copies], b: boîte }
 function cloner(el) { return JSON.parse(JSON.stringify(el, remplaceur)); }
@@ -1212,6 +1488,8 @@ function construireBarreSel() {
     const ids = new Set(selection), r = [...liaisonsM.values()].filter(L => L.de.some(i => ids.has(i)) || L.vers.some(i => ids.has(i)));
     if (r.length) { executer({ retirer: r, ajouter: [] }); message(`${r.length} lien${r.length > 1 ? 's' : ''} supprimé${r.length > 1 ? 's' : ''}. Ctrl+Z pour annuler.`); }
   } });
+  boutons.selRenommer = bouton(bs, { ic: '✏️', lb: 'Renommer', titre: 'Renommer la section', action: () => { const el = elementsSelectionnes()[0]; if (el && el.type === 'section') renommerSection(el); } });
+  bouton(bs, { ic: '⬇', lb: 'Exporter', titre: 'Exporter cette zone en image ou en PDF', action: exporterZone });
   bouton(bs, { ic: '🗑️', lb: 'Supprimer', titre: 'Supprimer (Suppr)', action: supprimerSelection });
   $('#bRetour').onclick = revenir;
 }
@@ -1221,6 +1499,7 @@ function majBarreSel() {
   if (!b) { if (barreSelEtat) { bs.style.display = 'none'; barreSelEtat = ''; } return; }
   const ids = new Set(selection), aLiens = [...liaisonsM.values()].some(L => L.de.some(i => ids.has(i)) || L.vers.some(i => ids.has(i)));
   if (boutons.selLiens) boutons.selLiens.style.display = aLiens ? '' : 'none';
+  if (boutons.selRenommer) { const seul = selection.size === 1 && parId.get([...selection][0]); boutons.selRenommer.style.display = seul && seul.type === 'section' ? '' : 'none'; }
   bs.style.display = 'flex';
   const w = bs.offsetWidth, h = bs.offsetHeight, haut = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--basBarre')) || 60;
   let x = (ecranX(b.x0) + ecranX(b.x1)) / 2 - w / 2, y = ecranY(b.y0) - h - 14;
@@ -1293,7 +1572,7 @@ function echelonner(el, ax, ay, k) {
   const c = copie(el); c.x = ax + (el.x - ax) * k; c.y = ay + (el.y - ay) * k;
   if (el.type === 'trait') { c.echelle = el.echelle * k; c.epaisseur = el.epaisseur * k; }
   else if (el.type === 'texte') c.taille = el.taille * k;
-  else if (estMedia(el)) { c.largeur = el.largeur * k; c.hauteur = el.hauteur * k; if (el.type === 'formule') c.taille = el.taille * k; }
+  else if (estMedia(el) || el.type === 'section') { c.largeur = el.largeur * k; c.hauteur = el.hauteur * k; if (el.type === 'formule') c.taille = el.taille * k; }
   calculerBoite(c); return c;
 }
 
@@ -2041,7 +2320,7 @@ function lancerRecherche() {
     const nn = normAligne(sg.nom);
     if (contient(nn)) res.push({ ico: '🔖', titre: surligner(sg.nom, nn, mots, 0, sg.nom.length), extrait: 'Signet · zoom ' + formatZoom(sg.zoom), aller: () => allerVersSignet(sg.id) });
   }
-  const ICONES = { image: '🖼️', document: '📄', vocal: '🎤' };
+  const ICONES = { image: '🖼️', document: '📄', vocal: '🎤', section: '▭' };
   for (const el of elements) {
     if (el.type === 'texte' || el.type === 'formule') {
       const o = el.type === 'texte' ? el.texte : el.latex, nn = normAligne(o);
@@ -2050,7 +2329,7 @@ function lancerRecherche() {
         extrait: el.type === 'formule' ? '<code>' + extraitAutour(o, nn, mots) + '</code>' : extraitAutour(o, nn, mots), aller: () => allerVersElement(el) });
     } else if (ICONES[el.type] && el.nom) {
       const nn = normAligne(el.nom);
-      if (contient(nn)) res.push({ ico: ICONES[el.type], titre: surligner(el.nom, nn, mots, 0, el.nom.length), extrait: el.type === 'document' ? (estDocPdf(el) ? 'Document PDF (carte)' : 'Document ' + infoFormat(el)[0]) : { image: 'Photo', vocal: 'Vocal' }[el.type], aller: () => allerVersElement(el) });
+      if (contient(nn)) res.push({ ico: ICONES[el.type], titre: surligner(el.nom, nn, mots, 0, el.nom.length), extrait: el.type === 'document' ? (estDocPdf(el) ? 'Document PDF (carte)' : 'Document ' + infoFormat(el)[0]) : { image: 'Photo', vocal: 'Vocal', section: 'Section' }[el.type], aller: () => allerVersElement(el) });
     }
   }
   for (const an of annotsM.values()) {
@@ -2168,6 +2447,7 @@ function dessinerCarte() {
   for (const el of elements) {
     const b = el._b, x = X(b.x0), y = Y(b.y0), w = Math.max((b.x1 - b.x0) * vue.s, 1), h = Math.max((b.y1 - b.y0) * vue.s, 1);
     if (x > cw || y > ch || x + w < 0 || y + h < 0) continue;
+    if (el.type === 'section') { c.strokeStyle = encre(el.couleur); c.globalAlpha = 0.9; c.lineWidth = 1; c.strokeRect(x, y, w, h); continue; }
     c.fillStyle = el.type === 'trait' ? encre(el.couleur) : el.type === 'texte' ? T.texte2 : (COULEUR_CARTE[el.type] || '#868e96');
     c.globalAlpha = el.type === 'trait' ? 0.55 : 0.8;
     c.fillRect(x, y, w, h);
@@ -2198,8 +2478,6 @@ function appliquerTheme(s, choisi) {
     boutons.theme.querySelector('.lb').textContent = sombre ? 'Clair' : 'Sombre';
     boutons.theme.title = sombre ? 'Passer en mode clair (D)' : 'Passer en mode sombre (D)';
   }
-  const cb = COULEURS[0][0];
-  if (boutons['c_' + cb]) boutons['c_' + cb].title = `Couleur : ${sombre ? 'Blanc' : 'Noir'} — encre principale, noire en mode clair et blanche en mode sombre (s'applique aussi à la sélection)`;
   if (edition) positionnerEditeur();
   majBoutons(); sceneSale = true; demanderRendu();
 }
@@ -2376,10 +2654,17 @@ function demarrerOutil(outil, e, p) {
     demarrerVocal(m);
   } else if (outil === 'formule') {
     ouvrirFormule(elementSous(m, 4 / cam.z, x => x.type === 'formule'), m);
+  } else if (outil === 'section') {
+    geste = { type: 'nouvelleSection', id: e.pointerId, m0: m, m1: m, s0: p }; demanderRendu();
   } else if (outil === 'selection') {
     if (modeLier) { selection = new Set(); geste = { type: 'cadre', lier: true, id: e.pointerId, m0: m, m1: m, s0: p, base: new Set() }; demanderRendu(); return; }
     const pg = surPoignee(p, e.pointerType !== 'mouse');
-    if (pg) { geste = { type: 'redim', id: e.pointerId, b: pg, ids: idsADeplacer(), k: 1, apercus: new Map() }; sceneSale = true; demanderRendu(); return; }
+    if (pg) {
+      const seule = selection.size === 1 && parId.get([...selection][0]);
+      if (seule && seule.type === 'section') geste = { type: 'redimSection', id: e.pointerId, el: seule, k: 1, apercus: null };   // une section seule : on change son cadre, pas son contenu
+      else geste = { type: 'redim', id: e.pointerId, b: pg, ids: idsADeplacer(), k: 1, apercus: new Map() };
+      sceneSale = true; demanderRendu(); return;
+    }
     // Toucher n'importe où dans le cadre de la sélection (même entre deux éléments) = déplacer tout ce qui est sélectionné.
     if (!e.shiftKey && dansSelection(p)) {
       geste = { type: 'deplacer', id: e.pointerId, m0: m, s0: p, dx: 0, dy: 0, bouge: false, ids: idsADeplacer(), cible: null, maj: false };
@@ -2450,10 +2735,20 @@ canvas.addEventListener('pointermove', e => {
       for (const id of g.ids) { const el = parId.get(id); if (el) g.apercus.set(id, echelonner(el, b.x0, b.y0, g.k)); }
       sceneSale = true; demanderRendu(); break;
     }
+    case 'nouvelleSection': geste.m1 = versMonde(p.x, p.y); demanderRendu(); break;
+    case 'redimSection': {
+      const g = geste, el = g.el, m = versMonde(p.x, p.y), c = copie(el);
+      c.largeur = Math.max(m.x - el.x, 40 / cam.z); c.hauteur = Math.max(m.y - el.y, 40 / cam.z); calculerBoite(c);
+      g.apercus = new Map([[el.id, c]]); g.k = 2; sceneSale = true; demanderRendu(); break;
+    }
     case 'cadre': {
       geste.m1 = versMonde(p.x, p.y);
+      if (!geste.chemin) geste.chemin = [geste.m0];
+      const dern = geste.chemin[geste.chemin.length - 1];
+      if (Math.hypot(geste.m1.x - dern.x, geste.m1.y - dern.y) * cam.z > 3) geste.chemin.push(geste.m1);
+      geste.lasso = estLasso(geste);
       selection = new Set(geste.base);
-      for (const el of elementsDansCadre(geste.m0, geste.m1)) selection.add(el.id);
+      for (const el of geste.lasso ? elementsDansLasso(geste.chemin) : elementsDansCadre(geste.m0, geste.m1)) selection.add(el.id);
       majBoutons(); demanderRendu(); break;
     }
   }
@@ -2559,9 +2854,13 @@ function finPointeur(e) {
       sceneSale = true; demanderRendu();
       if (g.cible && g.cible.type === 'lien' && !g.maj) allerVersSignet(g.cible.signet);   // simple clic sur un bouton-signet
     }
-  } else if (g.type === 'redim') {
-    if (g.apercus.size && Math.abs(g.k - 1) > 1e-4) executer({ retirer: [...g.apercus.keys()].map(id => parId.get(id)).filter(Boolean), ajouter: [...g.apercus.values()] });
+  } else if (g.type === 'redim' || g.type === 'redimSection') {
+    if (g.apercus && g.apercus.size && Math.abs(g.k - 1) > 1e-4) executer({ retirer: [...g.apercus.keys()].map(id => parId.get(id)).filter(Boolean), ajouter: [...g.apercus.values()] });
     else sceneSale = true;
+  } else if (g.type === 'nouvelleSection') {
+    const q = pos(e), loin = Math.hypot(q.x - g.s0.x, q.y - g.s0.y) > 12;
+    const a = loin ? g.m0 : { x: g.m0.x - 300 / cam.z, y: g.m0.y - 40 / cam.z }, b = loin ? g.m1 : { x: g.m0.x + 300 / cam.z, y: g.m0.y + 360 / cam.z };
+    creerSection(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
   } else if (g.type === 'cadre' && g.lier && modeLier) {
     finirLiaison(g, pos(e));
   } else if (g.type === 'pan') {
@@ -2581,7 +2880,7 @@ function annulerGeste() {
   if (!geste) return;
   const g = geste; geste = null;
   if (g.type === 'gomme') enregistrer(g.op);
-  if (g.type === 'deplacer' || g.type === 'redim') { deplacement = null; sceneSale = true; }
+  if (g.type === 'deplacer' || g.type === 'redim' || g.type === 'redimSection') { deplacement = null; sceneSale = true; }
   demanderRendu();
 }
 function etatPincement() {
@@ -2613,6 +2912,8 @@ canvas.addEventListener('dblclick', e => {
   if (doc) { if (!dansZoneOuvrir(doc, m)) ouvrirDocument(doc); return; }
   const fo = elementSous(m, 2 / cam.z, x => x.type === 'formule');
   if (fo) { ouvrirFormule(fo); return; }
+  const sec = elementSous(m, 2 / cam.z, x => x.type === 'section');
+  if (sec && !elementSous(m, 4 / cam.z, x => x.type === 'texte')) { renommerSection(sec); return; }
   const el = elementSous(m, 4 / cam.z, x => x.type === 'texte');
   if (el) { if (edition) terminerEdition(); ouvrirEditeur(el); }
   else if (etat.outil === 'selection' && !edition) nouveauTexte(m);
@@ -2738,7 +3039,7 @@ window.addEventListener('keydown', e => {
   if (lectureSeule && !['0', 'f', '+', '=', '-', 'd', 'n', '/', 'l', 'escape', 'h'].includes(k)) return;
   const actions = {
     v: () => choisirOutil('selection'), h: () => choisirOutil('main'), p: () => choisirOutil('crayon'),
-    e: () => choisirOutil('gomme'), t: () => choisirOutil('texte'), m: () => choisirOutil('vocal'), x: () => choisirOutil('formule'), d: () => appliquerTheme(!sombre, true), n: () => ouvrirCarte(!carteOuverte()), '/': () => ouvrirRecherche(true), b: ajouterSignet, l: () => ouvrirPanneauSignets(!panneauOuvert()),
+    e: () => choisirOutil('gomme'), s: () => choisirOutil('section'), t: () => choisirOutil('texte'), m: () => choisirOutil('vocal'), x: () => choisirOutil('formule'), d: () => appliquerTheme(!sombre, true), n: () => ouvrirCarte(!carteOuverte()), '/': () => ouvrirRecherche(true), b: ajouterSignet, l: () => ouvrirPanneauSignets(!panneauOuvert()),
     '1': () => choisirTaille(0), '2': () => choisirTaille(1), '3': () => choisirTaille(2), '4': () => choisirTaille(3),
     delete: supprimerSelection, backspace: supprimerSelection,
     escape: () => { selection.clear(); majBoutons(); demanderRendu(); },
@@ -2800,7 +3101,8 @@ function construireInterface() {
     ['gomme', '🧽', 'Gomme', 'E', 'Effacer la partie des traits touchée (et les textes touchés).'],
     ['texte', '<b style="font-family:Georgia,serif">T</b>', 'Texte', 'T', 'Cliquer n\'importe où pour écrire. Cliquer sur un texte pour le modifier. Échap pour terminer.'],
     ['vocal', '🎤', 'Vocal', 'M', 'Cliquer sur le tableau pour enregistrer un vocal à cet endroit ; cliquer de nouveau (ou Entrée) pour arrêter. Cliquer sur ▶ pour écouter.'],
-    ['formule', '∑', 'Formule', 'X', 'Cliquer pour écrire une formule mathématique (LaTeX) à cet endroit. Cliquer sur une formule (ou double-clic avec Sélection) pour la modifier.']
+    ['formule', '∑', 'Formule', 'X', 'Cliquer pour écrire une formule mathématique (LaTeX) à cet endroit. Cliquer sur une formule (ou double-clic avec Sélection) pour la modifier.'],
+    ['section', '▭', 'Section', 'S', 'Tracer un grand cadre nommé (ex. « Chapitre 3 ») : son titre reste lisible quand on dézoome, et il déplace son contenu avec lui.']
   ]) boutons['o_' + o] = bouton(gO, { ic, lb, titre: `${lb} (${raccourci}) — ${aide}`, action: () => choisirOutil(o) });
   if (ECRAN_TACTILE) {
     const gS = groupe(haut, 'Tactile'); gS.classList.add('edition');
@@ -2813,10 +3115,8 @@ function construireInterface() {
   for (let i = 0; i < 4; i++) boutons['t_' + i] = bouton(boutons.gTaille, { ic: ' ', lb: ' ', titre: '', action: () => choisirTaille(i) });
 
   const gC = groupe(haut); gC.classList.add('edition');
-  for (const [c, nom] of COULEURS) {
-    const b = bouton(gC, { titre: `Couleur : ${nom} (s'applique aussi à la sélection)`, action: () => choisirCouleur(c), cls: 'couleur' });
-    b.style.background = c; b.dataset.c = c; boutons['c_' + c] = b;
-  }
+  boutons.couleur = bouton(gC, { titre: 'Couleur — toucher pour choisir (s\'applique aussi à la sélection)', action: () => ouvrirPalette(boutons.couleur, {
+    actuelle: etat.couleur, presets: COULEURS, cle: 'tableau', choisir: choisirCouleur }), cls: 'couleur choixCouleur' });
 
   const gT = groupe(haut, 'Texte'); gT.classList.add('edition');
   const tailleIc = { petit: 13, moyen: 17, grand: 21, titre: 25 };
@@ -2840,6 +3140,7 @@ function construireInterface() {
   bouton(gZ, { ic: '⌖', lb: 'Recentrer', titre: 'Recentrer : revenir à l\'origine, zoom 100 % (0)', action: recentrer });
   bouton(gZ, { ic: '⛶', lb: 'Tout voir', titre: 'Cadrer tout le contenu (F)', action: toutVoir });
   boutons.theme = bouton(gZ, { ic: '🌙', lb: 'Sombre', titre: 'Passer en mode sombre / clair (D)', action: () => appliquerTheme(!sombre, true) });
+  boutons.vueLiens = bouton(gZ, { ic: '🕸️', lb: 'Liens', titre: 'Afficher / cacher les liens entre tes notes, en flèches', action: basculerVueLiens, cls: vueLiens ? 'actif' : '' });
   boutons.carte = bouton(gZ, { ic: '🗺️', lb: 'Carte', titre: 'Afficher / cacher la mini-carte (N)', action: () => ouvrirCarte(!carteOuverte()), cls: 'boutonCarte' });
 
   construirePanneauSignets();
@@ -2872,7 +3173,7 @@ function construireInterface() {
   });
 }
 function majBoutons() {
-  for (const o of ['selection', 'main', 'crayon', 'gomme', 'texte', 'vocal', 'formule']) boutons['o_' + o].classList.toggle('actif', etat.outil === o);
+  for (const o of ['selection', 'main', 'crayon', 'gomme', 'texte', 'vocal', 'formule', 'section']) boutons['o_' + o].classList.toggle('actif', etat.outil === o);
   const gomme = etat.outil === 'gomme';
   boutons.gTaille.querySelector('.etiq').textContent = gomme ? 'Taille gomme' : 'Épaisseur';
   for (let i = 0; i < 4; i++) {
@@ -2891,7 +3192,7 @@ function majBoutons() {
       b.title = `Épaisseur : ${NOMS_EPAISSEURS[i]} (${i + 1}) — constante à l'écran, quel que soit le zoom`;
     }
   }
-  for (const [c] of COULEURS) { boutons['c_' + c].classList.toggle('actif', etat.couleur === c); boutons['c_' + c].style.background = encre(c); }
+  boutons.couleur.style.background = encre(etat.couleur);
   for (const nom of Object.keys(TAILLES_TEXTE)) boutons['x_' + nom].classList.toggle('actif', etat.tailleTexte === nom);
   boutons.annuler.disabled = !pileAnnuler.length;
   boutons.retablir.disabled = !pileRetablir.length;
@@ -2984,7 +3285,7 @@ function migrer(d) {
   if (!d.version) d.version = 1;
   return d;
 }
-const typeConnu = el => (el.type === 'annot' && annotValide(el)) || (el.type === 'liaison' && Array.isArray(el.de) && el.de.length && Array.isArray(el.vers) && el.vers.length) || (el.type === 'signet' && isFinite(el.x) && isFinite(el.y) && el.zoom > 0) || (el.type === 'lien' && typeof el.signet === 'string' && el.largeur > 0) || (estMedia(el) && typeof el.fichier === 'string' && el.largeur > 0 && el.hauteur > 0) || (el.type === 'trait' && Array.isArray(el.points) && el.points.length) || (el.type === 'texte' && typeof el.texte === 'string') || (el.type === 'formule' && typeof el.latex === 'string' && el.largeur > 0 && el.hauteur > 0 && el.taille > 0);
+const typeConnu = el => (el.type === 'section' && el.largeur > 0 && el.hauteur > 0 && typeof el.nom === 'string') || (el.type === 'annot' && annotValide(el)) || (el.type === 'liaison' && Array.isArray(el.de) && el.de.length && Array.isArray(el.vers) && el.vers.length) || (el.type === 'signet' && isFinite(el.x) && isFinite(el.y) && el.zoom > 0) || (el.type === 'lien' && typeof el.signet === 'string' && el.largeur > 0) || (estMedia(el) && typeof el.fichier === 'string' && el.largeur > 0 && el.hauteur > 0) || (el.type === 'trait' && Array.isArray(el.points) && el.points.length) || (el.type === 'texte' && typeof el.texte === 'string') || (el.type === 'formule' && typeof el.latex === 'string' && el.largeur > 0 && el.hauteur > 0 && el.taille > 0);
 function charger(d) {
   d = migrer(d);
   if (d.version > VERSION_FORMAT) alert('Ce tableau a été créé par une version plus récente de l\'application. Certains éléments pourraient ne pas s\'afficher, mais ils seront conservés.');
@@ -3638,11 +3939,11 @@ function majOutilsVis() {
   $('#visOutils').querySelectorAll('button[data-o]').forEach(b => b.classList.toggle('actif', b.dataset.o === o));
   const coul = $('#visCouleurs'), tail = $('#visTailles'); coul.replaceChildren(); tail.replaceChildren();
   if (COULEURS_VIS[o]) {
-    for (const c of COULEURS_VIS[o]) {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'pastille' + (reglagesVis.couleur[o] === c ? ' actif' : ''); b.style.background = c; b.title = 'Couleur';
-      b.onclick = () => { reglagesVis.couleur[o] = c; garderReglagesVis(); majOutilsVis(); };
-      coul.appendChild(b);
-    }
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'pastille choixCouleur'; b.style.background = reglagesVis.couleur[o]; b.title = 'Couleur — toucher pour choisir';
+    const presets = o === 'surligneur' ? COULEURS_VIS.surligneur.map(c => [c, 'Surligneur']).concat([['#ffd8a8', 'Pêche'], ['#d0bfff', 'Lavande'], ['#99e9f2', 'Turquoise'], ['#ffe066', 'Jaune pâle'], ['#c0eb75', 'Lime'], ['#e9ecef', 'Gris pâle'], ['#ff8787', 'Corail']])
+      : COULEURS.map(([c, n]) => [c === '#1e1e1e' ? '#1e1e1e' : c, n]);
+    b.onclick = () => ouvrirPalette(b, { actuelle: reglagesVis.couleur[o], presets, brut: true, cle: o === 'surligneur' ? 'surligneur' : 'tableau', choisir: c => { reglagesVis.couleur[o] = c; garderReglagesVis(); majOutilsVis(); } });
+    coul.appendChild(b);
     TAILLES_VIS[o].forEach((t, i) => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'taille' + (reglagesVis.taille[o] === i ? ' actif' : ''); b.title = ['Fin', 'Moyen', 'Épais'][i];
       b.innerHTML = `<span style="width:${6 + i * 6}px;height:${6 + i * 6}px"></span>`;
