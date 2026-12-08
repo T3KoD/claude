@@ -71,7 +71,7 @@ button.couleur.actif{box-shadow:0 0 0 3px var(--actifBord)}
 #panneauVocal #niveauVocal{display:block;height:100%;width:0;background:#e03131;transition:width .05s}
 #panneauVocal button{height:44px;flex-direction:row;background:#e03131;color:#fff;font-weight:600}
 #panneauVocal button.second{background:var(--second);color:var(--texte);font-weight:400}
-#panneauSignets{position:fixed;top:calc(var(--basBarre) + 8px);right:8px;bottom:8px;width:320px;z-index:12;display:none;flex-direction:column;gap:8px;background:var(--barre);border:1px solid var(--bord);border-radius:12px;padding:10px;box-shadow:0 2px 10px rgba(0,0,0,.1)}
+#panneauSignets{position:fixed;top:calc(var(--basBarre) + 8px);right:8px;bottom:8px;width:350px;z-index:12;display:none;flex-direction:column;gap:8px;background:var(--barre);border:1px solid var(--bord);border-radius:12px;padding:10px;box-shadow:0 2px 10px rgba(0,0,0,.1)}
 #panneauSignets.ouvert{display:flex}
 #panneauSignets .entete{display:flex;align-items:center;justify-content:space-between;font-size:16px;padding-left:4px}
 #panneauSignets .entete button{min-width:36px;height:36px}
@@ -79,10 +79,33 @@ button.couleur.actif{box-shadow:0 0 0 3px var(--actifBord)}
 #bAjouterSignet:hover{background:#1864ab}
 #listeSignets{overflow-y:auto;display:flex;flex-direction:column;gap:4px}
 #listeSignets .vide{color:var(--doux);font-size:13.5px;line-height:1.5;padding:4px}
-#listeSignets .signet{display:flex;align-items:center;gap:1px;background:var(--surface);border:1px solid var(--bord);border-radius:9px;padding:2px}
-#listeSignets .signet button{min-width:34px;width:34px;height:40px;padding:0;font-size:15px}
-#listeSignets .signet button.aller{flex:1;width:auto;align-items:flex-start;padding:2px 8px;text-align:left;font-size:14px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:block}
-#listeSignets .signet button.aller small{display:block;font-weight:400;font-size:11.5px;color:var(--doux)}
+#listeSignets .ligneS button{min-width:34px;width:34px;height:40px;padding:0;font-size:15px}
+#listeSignets .ligneS button.aller{flex:1;width:auto;align-items:flex-start;padding:2px 8px;text-align:left;font-size:14px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:block}
+#listeSignets .ligneS button.aller small{display:block;font-weight:400;font-size:11.5px;color:var(--doux)}
+#panneauSignets .ajouts{display:flex;gap:6px}
+#panneauSignets .ajouts button{flex:1;height:42px;flex-direction:row;gap:6px;font-size:13.5px;background:var(--surface);border:1px solid var(--bord)}
+#panneauSignets .ajouts #bAjouterSignet{background:#1971c2;color:#fff;border-color:#1971c2}
+#panneauSignets .ajouts #bAjouterSignet:hover{background:#1864ab}
+#listeSignets .ligneS{display:flex;align-items:center;gap:1px;border-radius:9px;padding:2px;position:relative}
+#listeSignets .ligneS.signet{background:var(--surface);border:1px solid var(--bord)}
+#listeSignets .ligneS.groupeS{background:var(--survol);border:1px solid transparent}
+#listeSignets .groupeS button.aller{font-weight:700}
+#listeSignets .groupeS button.aller .fl{display:inline-block;width:14px;color:var(--doux);font-size:11px}
+#listeSignets .groupeS button.aller .nb{font-weight:400;font-size:12px;color:var(--doux);margin-left:5px}
+#listeSignets .poignee{flex:none;width:18px;height:36px;display:flex;align-items:center;justify-content:center;color:var(--doux);cursor:grab;touch-action:none;font-size:14px;letter-spacing:-3px;user-select:none}
+#listeSignets .ligneS.glisse{opacity:.35}
+#listeSignets .ligneS.dedans{box-shadow:0 0 0 2px #1971c2 inset;background:var(--actif)}
+#listeSignets .ligneS.avant::before,#listeSignets .ligneS.apres::after{content:'';position:absolute;left:4px;right:4px;height:3px;border-radius:2px;background:#1971c2}
+#listeSignets .ligneS.avant::before{top:-3px}
+#listeSignets .ligneS.apres::after{bottom:-3px}
+#listeSignets .videGroupe{text-align:left;font-size:12px;color:var(--doux);padding:2px 8px 4px}
+.fantomeS{position:fixed;z-index:70;pointer-events:none;opacity:.85;background:var(--surface);border:1px solid #74c0fc;border-radius:9px;padding:6px 10px;font-size:14px;font-weight:600;box-shadow:0 6px 18px rgba(0,0,0,.25);max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Interface repliée : seul le bouton ☰ reste */
+#barreHaut .replier button{min-width:44px}
+html.uiReplie #barreHaut>.groupe:not(.replier),html.uiReplie #carte,html.uiReplie #nomDossier{display:none!important}
+html.uiReplie #barreHaut .replier{margin-left:auto;opacity:.85}
+html.uiReplie #barreHaut .replier button{height:46px;min-width:46px}
+html.uiReplie #barreHaut .replier button .lb{display:inline;font-size:10px}
 #listeSignets .nomSignet{flex:1;min-width:0;font:inherit;font-size:14px;padding:8px;border:2px solid #74c0fc;border-radius:7px}
 #panneauRecherche{position:fixed;top:calc(var(--basBarre) + 8px);right:8px;bottom:8px;width:340px;z-index:12;display:none;flex-direction:column;gap:8px;background:var(--barre);border:1px solid var(--bord);border-radius:12px;padding:10px;box-shadow:0 2px 10px rgba(0,0,0,.1)}
 #panneauRecherche.ouvert{display:flex}
@@ -119,7 +142,7 @@ button.couleur.actif{box-shadow:0 0 0 3px var(--actifBord)}
 #fenFormule .boutons{display:flex;gap:10px;justify-content:flex-end}
 #fenFormule .boutons button{height:46px;flex-direction:row;font-size:15px;background:#1971c2;color:#fff;padding:0 18px;font-weight:600}
 #fenFormule .boutons button.second{background:var(--second);color:var(--texte);font-weight:400}
-html.lecture .edition,html.lecture #bAjouterSignet,html.lecture #listeSignets .signet button:not(.aller){display:none!important}
+html.lecture .edition,html.lecture #bAjouterSignet,html.lecture #listeSignets .ligneS button:not(.aller),html.lecture #listeSignets .poignee,html.lecture #panneauSignets .ajouts{display:none!important}
 #etat.attente{background:#fff3bf;border-color:#fab005;color:#5c3c00;cursor:pointer}
 html.sombre #etat.attente{background:#3d3200;border-color:#e67700;color:#ffe066}
 @media (max-width:600px){#carte,.boutonCarte,#nomDossier{display:none!important}#panneauSignets,#panneauRecherche{left:8px;width:auto}.groupe .etiq{display:none}button{min-width:42px;height:44px;padding:2px 4px}button .lb{display:none}#zoomTexte .lb{display:inline}#zoomTexte{min-width:64px}#etat{font-size:12px;padding:6px 9px}#accueil .carte{margin:12px;padding:24px 22px}}
@@ -215,7 +238,7 @@ button.choixCouleur::after{content:'▾';position:absolute;right:-3px;bottom:-5p
 <button type="button" id="bRetour" title="Revenir où j'étais avant de suivre le lien">← Retour</button>
 <div id="choix"></div>
 <div id="panneauSignets"><div class="entete"><b>🔖 Signets</b><button type="button" id="bFermerSignets" title="Fermer la liste (L)">✕</button></div>
-  <button type="button" id="bAjouterSignet" title="Enregistre la position et le zoom actuels (B)">➕ Ajouter un signet ici</button>
+  <div class="ajouts"><button type="button" id="bAjouterSignet" title="Enregistre la position et le zoom actuels (B)">➕ Signet ici</button><button type="button" id="bNouveauGroupe" title="Créer un groupe pour ranger tes signets (glisse-les dedans par ⋮⋮)">📁 Nouveau groupe</button></div>
   <div id="listeSignets"></div></div>
 <div id="panneauVocal"><span class="pointRouge"></span><b>Enregistrement</b><span id="tempsVocal">0:00</span>
   <span class="jauge"><span id="niveauVocal"></span></span>
@@ -303,7 +326,8 @@ const DOC = [
   "vocal : x, y, largeur, hauteur, fichier (son .m4a ou .webm dans fichiers/), nom, duree (secondes), onde (48 nombres de 0 à 100 pour dessiner la forme d'onde).",
   "pdf : une entrée par page ; mêmes champs qu'image + page (numéro à partir de 1). Les traits posés par-dessus sont des éléments normaux avec un ordre plus grand.",
   "Prévu : champ facultatif repere (id d'un repère imbriqué ; absent = repère racine) pour le zoom vraiment infini ; types image / pdf / vocal avec fichier = chemin relatif dans fichiers/.",
-  "signet : nom, x, y, zoom (une vue enregistrée, listée dans la barre latérale, pas dessinée sur le tableau).",
+  "signet : nom, x, y, zoom (une vue enregistrée, listée dans la barre latérale, pas dessinée sur le tableau) ; facultatif : groupe (id d'un groupeSignets), rang (ordre dans son groupe).",
+  "groupeSignets : groupe de signets dans la barre latérale ; nom, parent (id du groupe qui le contient, absent = racine), rang (ordre parmi ses voisins).",
   "lien : bouton sur le tableau vers un signet ; x, y, largeur, hauteur, signet (id du signet).",
   "formule : formule mathématique ; x, y (haut-gauche), largeur, hauteur (monde), latex = code LaTeX (rendu par MathJax, lib/mathjax), taille = hauteur d'un « em » en unités monde, couleur. Si on change latex à la main, largeur/hauteur seront recalculées à la prochaine modification.",
   "Les champs et types inconnus sont conservés tels quels par l'application."
@@ -377,6 +401,7 @@ function calculerBoite(el) {
 /* ----------------------- Modèle + Annuler ------------------------- */
 function inserer(el) {
   if (el.type === 'signet') { signetsM.set(el.id, el); parId.set(el.id, el); return; }
+  if (el.type === 'groupeSignets') { groupesM.set(el.id, el); parId.set(el.id, el); return; }
   if (el.type === 'annot') { annotsM.set(el.id, el); parId.set(el.id, el); annotsVersion++; return; }
   if (el.type === 'liaison') { liaisonsM.set(el.id, el); parId.set(el.id, el); return; }
   if (!el._b) calculerBoite(el);
@@ -387,6 +412,7 @@ function inserer(el) {
 function retirer(id) {
   const el = parId.get(id); if (!el) return;
   if (el.type === 'signet') { signetsM.delete(id); parId.delete(id); return; }
+  if (el.type === 'groupeSignets') { groupesM.delete(id); parId.delete(id); return; }
   if (el.type === 'annot') { annotsM.delete(id); parId.delete(id); annotsVersion++; return; }
   if (el.type === 'liaison') { liaisonsM.delete(id); parId.delete(id); return; }
   const i = elements.indexOf(el); if (i >= 0) elements.splice(i, 1);
@@ -1964,7 +1990,60 @@ function dessinerEnregistrement(c) {
    Un « lien » = bouton posé sur le tableau qui amène à un signet.
    ===================================================================== */
 const signetsM = new Map();                       // id → signet
+const groupesM = new Map();                       // id → groupe de signets {nom, parent, rang}
 const listeSignets = () => [...signetsM.values()].sort((a, b) => a.ordre - b.ordre);
+// Arbre des signets : groupes et signets rangés par « rang » (à défaut, ordre de création)
+const rangDe = x => typeof x.rang === 'number' ? x.rang : x.ordre;
+const conteneurDe = x => { const p = x.type === 'groupeSignets' ? x.parent : x.groupe; return p && groupesM.has(p) ? p : null; };
+function enfantsDe(p) {
+  const l = [];
+  for (const g of groupesM.values()) if (conteneurDe(g) === p) l.push(g);
+  for (const sg of signetsM.values()) if (conteneurDe(sg) === p) l.push(sg);
+  return l.sort((a, b) => rangDe(a) - rangDe(b));
+}
+const prochainRang = p => enfantsDe(p).reduce((m, x) => Math.max(m, rangDe(x)), 0) + 1;
+function nbSignetsDans(id) { let n = 0; for (const x of enfantsDe(id)) n += x.type === 'groupeSignets' ? nbSignetsDans(x.id) : 1; return n; }
+function estDans(id, ancetre) { let g = groupesM.get(id), garde = 0; while (g && garde++ < 100) { if (g.id === ancetre) return true; g = groupesM.get(conteneurDe(g)); } return false; }
+let groupesFermes = new Set();
+try { groupesFermes = new Set(JSON.parse(localStorage.getItem('sb_groupes_fermes') || '[]')); } catch (_) {}
+function basculerGroupe(id, ouvert) {
+  if (ouvert === undefined) ouvert = groupesFermes.has(id);
+  if (ouvert) groupesFermes.delete(id); else groupesFermes.add(id);
+  try { localStorage.setItem('sb_groupes_fermes', JSON.stringify([...groupesFermes])); } catch (_) {}
+  majSignets();
+}
+function ouvrirJusqua(p) { let garde = 0; while (p && garde++ < 100) { groupesFermes.delete(p); p = conteneurDe(groupesM.get(p) || {}); } try { localStorage.setItem('sb_groupes_fermes', JSON.stringify([...groupesFermes])); } catch (_) {} }
+function nouveauGroupe(parent = null) {
+  if (lectureSeule) return;
+  const g = { id: nouvelId(), type: 'groupeSignets', ordre: prochainOrdre++, nom: parent ? 'Sous-groupe' : 'Nouveau groupe', rang: prochainRang(parent) };
+  if (parent) g.parent = parent;
+  ouvrirJusqua(parent);
+  executer({ retirer: [], ajouter: [g] });
+  ouvrirPanneauSignets(true);
+  renommerSignet(g.id);
+}
+function modifierGroupe(id, fn) { const g = groupesM.get(id); if (!g) return; const c = copie(g); fn(c); executer({ retirer: [g], ajouter: [c] }); }
+function supprimerGroupe(id) {
+  const g = groupesM.get(id); if (!g) return;
+  const parent = conteneurDe(g), enf = enfantsDe(id);
+  const retires = [g, ...enf], ajoutes = enf.map(x => { const c = copie(x); if (x.type === 'groupeSignets') { if (parent) c.parent = parent; else delete c.parent; } else { if (parent) c.groupe = parent; else delete c.groupe; } return c; });
+  executer({ retirer: retires, ajouter: ajoutes });
+  message(`Groupe « ${g.nom} » supprimé${enf.length ? ' ; son contenu a été remonté d\'un niveau' : ''}. Ctrl+Z pour annuler.`, 4000);
+}
+// Déplacer un signet ou un groupe : dans le groupe p, juste avant l'élément « avantId » (null = à la fin)
+function deplacerDansArbre(id, p, avantId) {
+  const x = parId.get(id); if (!x) return;
+  if (x.type === 'groupeSignets' && p && (p === id || estDans(p, id))) { message('Un groupe ne peut pas aller dans lui-même.'); return; }
+  const voisins = enfantsDe(p).filter(v => v.id !== id);
+  let i = avantId ? voisins.findIndex(v => v.id === avantId) : voisins.length; if (i < 0) i = voisins.length;
+  const a = i > 0 ? rangDe(voisins[i - 1]) : null, b = i < voisins.length ? rangDe(voisins[i]) : null;
+  const rang = a === null && b === null ? 1 : a === null ? b - 1 : b === null ? a + 1 : (a + b) / 2;
+  const c = copie(x); c.rang = rang;
+  if (x.type === 'groupeSignets') { if (p) c.parent = p; else delete c.parent; } else { if (p) c.groupe = p; else delete c.groupe; }
+  if (conteneurDe(x) === p && rangDe(x) === rang) return;
+  ouvrirJusqua(p);
+  executer({ retirer: [x], ajouter: [c] });
+}
 let anim = null;
 function arreterAnim() { if (anim) { cancelAnimationFrame(anim); anim = null; } }
 // Vol animé vers (x, y, z). La position suit le changement d'échelle (1/z),
@@ -1989,10 +2068,12 @@ function allerVersSignet(id) {
   if (!sg) { message('Ce signet a été supprimé.'); return; }
   allerVers(sg.x, sg.y, sg.zoom);
 }
-function ajouterSignet() {
+function ajouterSignet(groupe = null) {
   if (lectureSeule) return;
   if (edition) terminerEdition();
-  const sg = { id: nouvelId(), type: 'signet', ordre: prochainOrdre++, nom: `Signet ${signetsM.size + 1}`, x: cam.x, y: cam.y, zoom: cam.z };
+  if (typeof groupe !== 'string' || !groupesM.has(groupe)) groupe = null;
+  const sg = { id: nouvelId(), type: 'signet', ordre: prochainOrdre++, nom: `Signet ${signetsM.size + 1}`, x: cam.x, y: cam.y, zoom: cam.z, rang: prochainRang(groupe) };
+  if (groupe) { sg.groupe = groupe; ouvrirJusqua(groupe); }
   executer({ retirer: [], ajouter: [sg] });
   ouvrirPanneauSignets(true);
   renommerSignet(sg.id);
@@ -2045,17 +2126,32 @@ const panneauOuvert = () => $('#panneauSignets').classList.contains('ouvert');
 function majSignets() {
   if (boutons.signets) boutons.signets.querySelector('.lb').textContent = signetsM.size ? `Signets (${signetsM.size})` : 'Signets';
   if (!panneauOuvert()) return;
-  const l = listeSignets(), div = $('#listeSignets');
-  if (!l.length) { div.innerHTML = `<p class="vide">Aucun signet pour l'instant.<br>Place-toi où tu veux (position et zoom), puis clique sur « Ajouter un signet ici ».</p>`; return; }
-  div.innerHTML = l.map(sg => `<div class="signet" data-id="${sg.id}">
-      ${signetEnRenommage === sg.id
-        ? `<input class="nomSignet" value="${echapper(sg.nom)}" maxlength="80">`
-        : `<button class="aller" title="Aller à ce signet">${echapper(sg.nom)}<small>zoom ${formatZoom(sg.zoom)}</small></button>`}
-      <button data-a="renommer" title="Renommer">✏️</button>
-      <button data-a="maj" title="Remplacer par la vue actuelle (position et zoom)">⟳</button>
-      <button data-a="poser" title="Poser un bouton vers ce signet sur le tableau">📌</button>
-      <button data-a="suppr" title="Supprimer ce signet">🗑️</button>
-    </div>`).join('');
+  const div = $('#listeSignets');
+  if (!signetsM.size && !groupesM.size) { div.innerHTML = `<p class="vide">Aucun signet pour l'instant.<br>Place-toi où tu veux (position et zoom), puis clique sur « ➕ Signet ici ».<br>Range-les ensuite dans des groupes (📁) en les glissant par ⋮⋮.</p>`; return; }
+  const champNom = x => `<input class="nomSignet" value="${echapper(x.nom)}" maxlength="80">`;
+  const html = [];
+  const ligne = (x, prof) => {
+    const ind = `style="margin-left:${prof * 16}px"`, poig = `<span class="poignee" title="Glisser pour ranger (dans un groupe, ou avant/après)">⋮⋮</span>`;
+    if (x.type === 'groupeSignets') {
+      const ferme = groupesFermes.has(x.id), enf = enfantsDe(x.id);
+      html.push(`<div class="ligneS groupeS" data-id="${x.id}" data-k="g" ${ind}>${poig}
+        ${signetEnRenommage === x.id ? champNom(x) : `<button class="aller" data-a="ouvrir" title="${ferme ? 'Ouvrir' : 'Fermer'} le groupe"><span class="fl">${ferme ? '▶' : '▼'}</span>📁 ${echapper(x.nom)}<span class="nb">${nbSignetsDans(x.id)}</span></button>`}
+        <button data-a="signetIci" title="Ajouter un signet ici (vue actuelle) dans ce groupe">➕</button>
+        <button data-a="sousGroupe" title="Créer un sous-groupe">📁</button>
+        <button data-a="renommer" title="Renommer le groupe">✏️</button>
+        <button data-a="supprGroupe" title="Supprimer le groupe (son contenu remonte d'un niveau)">🗑️</button></div>`);
+      if (!ferme) { if (!enf.length) html.push(`<div class="videGroupe" style="margin-left:${(prof + 1) * 16 + 20}px">Vide : glisse des signets ici ou touche ➕</div>`); for (const e of enf) ligne(e, prof + 1); }
+    } else {
+      html.push(`<div class="ligneS signet" data-id="${x.id}" data-k="s" ${ind}>${poig}
+        ${signetEnRenommage === x.id ? champNom(x) : `<button class="aller" title="Aller à ce signet">${echapper(x.nom)}<small>zoom ${formatZoom(x.zoom)}</small></button>`}
+        <button data-a="renommer" title="Renommer">✏️</button>
+        <button data-a="maj" title="Remplacer par la vue actuelle (position et zoom)">⟳</button>
+        <button data-a="poser" title="Poser un bouton vers ce signet sur le tableau">📌</button>
+        <button data-a="suppr" title="Supprimer ce signet">🗑️</button></div>`);
+    }
+  };
+  for (const x of enfantsDe(null)) ligne(x, 0);
+  div.innerHTML = html.join('');
   const champ = div.querySelector('.nomSignet');
   if (champ) {
     setTimeout(() => { champ.focus(); champ.select(); }, 0);
@@ -2064,8 +2160,8 @@ function majSignets() {
       if (signetEnRenommage !== id) return;
       signetEnRenommage = null;
       const nom = champ.value.trim();
-      const sg = signetsM.get(id);
-      if (sg && nom && nom !== sg.nom) modifierSignet(id, c => c.nom = nom); else majSignets();
+      const sg = signetsM.get(id) || groupesM.get(id);
+      if (sg && nom && nom !== sg.nom) { if (sg.type === 'groupeSignets') modifierGroupe(id, c => c.nom = nom); else modifierSignet(id, c => c.nom = nom); } else majSignets();
       sceneSale = true; demanderRendu();
     };
     champ.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') valider(); if (e.key === 'Escape') { signetEnRenommage = null; majSignets(); } });
@@ -2073,15 +2169,71 @@ function majSignets() {
   }
 }
 function renommerSignet(id) { signetEnRenommage = id; majSignets(); }
+// --- Ranger par glisser-déposer (poignée ⋮⋮ ; marche à la souris, au doigt et au stylet) ---
+let glisserS = null;
+function cibleGlisser(cx, cy) {
+  const div = $('#listeSignets');
+  const el = document.elementFromPoint(cx, cy), ligne = el && el.closest('#listeSignets .ligneS');
+  if (!ligne) { const r = div.getBoundingClientRect(); return cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom + 40 ? { mode: 'fin' } : null; }
+  if (ligne.dataset.id === glisserS.id) return null;
+  const r = ligne.getBoundingClientRect(), f = (cy - r.top) / r.height;
+  if (ligne.dataset.k === 'g') return { ligne, mode: f < 0.25 ? 'avant' : f > 0.75 && groupesFermes.has(ligne.dataset.id) ? 'apres' : f > 0.75 ? 'dedans' : 'dedans' };
+  return { ligne, mode: f < 0.5 ? 'avant' : 'apres' };
+}
+function marquerCible(c) {
+  for (const l of document.querySelectorAll('#listeSignets .ligneS.avant, #listeSignets .ligneS.apres, #listeSignets .ligneS.dedans')) l.classList.remove('avant', 'apres', 'dedans');
+  if (c && c.ligne) c.ligne.classList.add(c.mode);
+}
+function debutGlisserSignet(e) {
+  const poig = e.target.closest('.poignee'); if (!poig || lectureSeule) return;
+  const ligne = poig.closest('.ligneS'); e.preventDefault(); e.stopPropagation();
+  const x = parId.get(ligne.dataset.id); if (!x) return;
+  const f = document.createElement('div'); f.className = 'fantomeS'; f.textContent = (x.type === 'groupeSignets' ? '📁 ' : '🔖 ') + x.nom;
+  document.body.appendChild(f);
+  glisserS = { id: x.id, pid: e.pointerId, ligne, f, cible: null, defil: 0 };
+  ligne.classList.add('glisse');
+  const bouger = ev => {
+    if (ev.pointerId !== glisserS.pid) return;
+    f.style.left = (ev.clientX + 12) + 'px'; f.style.top = (ev.clientY - 14) + 'px';
+    glisserS.cible = cibleGlisser(ev.clientX, ev.clientY); marquerCible(glisserS.cible);
+    const div = $('#listeSignets'), r = div.getBoundingClientRect();   // défilement auto près des bords
+    glisserS.defil = ev.clientY < r.top + 30 ? -8 : ev.clientY > r.bottom - 30 ? 8 : 0;
+  };
+  const defiler = () => { if (!glisserS) return; if (glisserS.defil) $('#listeSignets').scrollTop += glisserS.defil; glisserS.raf = requestAnimationFrame(defiler); };
+  const fin = ev => {
+    if (ev.pointerId !== glisserS.pid) return;
+    window.removeEventListener('pointermove', bouger, true); window.removeEventListener('pointerup', fin, true); window.removeEventListener('pointercancel', fin, true);
+    cancelAnimationFrame(glisserS.raf); f.remove(); marquerCible(null); ligne.classList.remove('glisse');
+    const c = ev.type === 'pointerup' ? glisserS.cible : null, id = glisserS.id;
+    glisserS = { fini: true }; setTimeout(() => { if (glisserS && glisserS.fini) glisserS = null; }, 0);
+    if (!c) return;
+    if (c.mode === 'fin') { deplacerDansArbre(id, null, null); return; }
+    const cid = c.ligne.dataset.id, cx = parId.get(cid); if (!cx) return;
+    if (c.mode === 'dedans') deplacerDansArbre(id, cid, null);
+    else {
+      const p = conteneurDe(cx), soeurs = enfantsDe(p).filter(v => v.id !== id), i = soeurs.findIndex(v => v.id === cid);
+      deplacerDansArbre(id, p, c.mode === 'avant' ? cid : (soeurs[i + 1] ? soeurs[i + 1].id : null));
+    }
+  };
+  bouger(e); defiler();
+  window.addEventListener('pointermove', bouger, true); window.addEventListener('pointerup', fin, true); window.addEventListener('pointercancel', fin, true);
+}
 function construirePanneauSignets() {
   const p = $('#panneauSignets');
   p.addEventListener('pointerdown', e => e.stopPropagation());
   $('#bFermerSignets').onclick = () => ouvrirPanneauSignets(false);
-  $('#bAjouterSignet').onclick = ajouterSignet;
+  $('#bAjouterSignet').onclick = () => ajouterSignet();
+  $('#bNouveauGroupe').onclick = () => nouveauGroupe(null);
+  $('#listeSignets').addEventListener('pointerdown', debutGlisserSignet);
   $('#listeSignets').addEventListener('click', e => {
-    const b = e.target.closest('button'), ligne = e.target.closest('.signet'); if (!b || !ligne) return;
+    if (glisserS && glisserS.fini) return;
+    const b = e.target.closest('button'), ligne = e.target.closest('.ligneS'); if (!b || !ligne) return;
     const id = ligne.dataset.id;
-    if (b.classList.contains('aller')) allerVersSignet(id);
+    if (b.dataset.a === 'ouvrir') basculerGroupe(id);
+    else if (b.dataset.a === 'signetIci') ajouterSignet(id);
+    else if (b.dataset.a === 'sousGroupe') nouveauGroupe(id);
+    else if (b.dataset.a === 'supprGroupe') supprimerGroupe(id);
+    else if (b.classList.contains('aller')) allerVersSignet(id);
     else if (b.dataset.a === 'renommer') renommerSignet(id);
     else if (b.dataset.a === 'maj') { modifierSignet(id, c => { c.x = cam.x; c.y = cam.y; c.zoom = cam.z; }); message('Signet mis à jour avec la vue actuelle ✓', 2500); }
     else if (b.dataset.a === 'poser') poserLien(id);
@@ -3105,10 +3257,10 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (ctrl || e.altKey) return;
-  if (lectureSeule && !['0', 'f', '+', '=', '-', 'd', 'n', '/', 'l', 'escape', 'h'].includes(k)) return;
+  if (lectureSeule && !['0', 'f', '+', '=', '-', 'd', 'n', '/', 'l', 'u', 'escape', 'h'].includes(k)) return;
   const actions = {
     v: () => choisirOutil('selection'), h: () => choisirOutil('main'), p: () => choisirOutil('crayon'),
-    e: () => choisirOutil('gomme'), s: () => choisirOutil('section'), t: () => choisirOutil('texte'), m: () => choisirOutil('vocal'), x: () => choisirOutil('formule'), d: () => appliquerTheme(!sombre, true), n: () => ouvrirCarte(!carteOuverte()), '/': () => ouvrirRecherche(true), b: ajouterSignet, l: () => ouvrirPanneauSignets(!panneauOuvert()),
+    e: () => choisirOutil('gomme'), s: () => choisirOutil('section'), t: () => choisirOutil('texte'), m: () => choisirOutil('vocal'), x: () => choisirOutil('formule'), d: () => appliquerTheme(!sombre, true), n: () => ouvrirCarte(!carteOuverte()), '/': () => ouvrirRecherche(true), b: () => ajouterSignet(), l: () => ouvrirPanneauSignets(!panneauOuvert()), u: () => replierInterface(!document.documentElement.classList.contains('uiReplie')),
     '1': () => choisirTaille(0), '2': () => choisirTaille(1), '3': () => choisirTaille(2), '4': () => choisirTaille(3),
     delete: supprimerSelection, backspace: supprimerSelection,
     escape: () => { selection.clear(); majBoutons(); demanderRendu(); },
@@ -3145,6 +3297,16 @@ function appliquerNiveauBarre(n) {
   const h = document.documentElement;
   h.classList.remove('c1', 'c2', 'c3', 'c4');
   for (const c of NIVEAUX_BARRE[n].split(' ')) if (c) h.classList.add(c);
+}
+function replierInterface(r, auDemarrage) {
+  document.documentElement.classList.toggle('uiReplie', r);
+  const b = boutons.replier;
+  if (b) {
+    b.querySelector('.ic').textContent = r ? '☰' : '▴'; b.querySelector('.lb').textContent = r ? 'Outils' : 'Masquer';
+    b.title = r ? 'Afficher la barre d\'outils (U)' : 'Masquer la barre d\'outils et la mini-carte pour voir tout le tableau (U)';
+  }
+  try { localStorage.setItem('sb_ui_replie', r ? '1' : '0'); } catch (_) {}
+  if (!auDemarrage) { ajusterBarre(); demanderRendu(); }
 }
 function ajusterBarre() {
   const haut = $('#barreHaut'); if (!haut || !haut.children.length) return;
@@ -3211,6 +3373,10 @@ function construireInterface() {
   boutons.theme = bouton(gZ, { ic: '🌙', lb: 'Sombre', titre: 'Passer en mode sombre / clair (D)', action: () => appliquerTheme(!sombre, true) });
   boutons.vueLiens = bouton(gZ, { ic: '🕸️', lb: 'Liens', titre: 'Afficher / cacher les liens entre tes notes, en flèches', action: basculerVueLiens, cls: vueLiens ? 'actif' : '' });
   boutons.carte = bouton(gZ, { ic: '🗺️', lb: 'Carte', titre: 'Afficher / cacher la mini-carte (N)', action: () => ouvrirCarte(!carteOuverte()), cls: 'boutonCarte' });
+  const gR = groupe(haut); gR.classList.add('replier');   // replier / déplier toute l'interface
+  boutons.replier = bouton(gR, { id: 'bReplier', ic: '▴', lb: 'Masquer', titre: '', action: () => replierInterface(!document.documentElement.classList.contains('uiReplie')) });
+  let replie = false; try { replie = localStorage.getItem('sb_ui_replie') === '1'; } catch (_) {}
+  replierInterface(replie, true);
 
   construirePanneauSignets();
   construireEtape5();
@@ -3345,7 +3511,7 @@ function serialiser() {
     documentation: DOC, camera: { x: cam.x, y: cam.y, zoom: cam.z },
     supprimes: Object.fromEntries(supprimes)
   });
-  const lignes = elements.concat(listeSignets(), [...annotsM.values()], [...liaisonsM.values()], [...inconnus.values()]).map(el => '    ' + JSON.stringify(el, remplaceur));
+  const lignes = elements.concat(listeSignets(), [...groupesM.values()], [...annotsM.values()], [...liaisonsM.values()], [...inconnus.values()]).map(el => '    ' + JSON.stringify(el, remplaceur));
   const s = JSON.stringify(entete, null, 2);
   return s.slice(0, -2) + ',\n  "elements": [\n' + lignes.join(',\n') + '\n  ]\n}\n';
 }
@@ -3358,14 +3524,14 @@ function migrer(d) {
   if (!d.version) d.version = 1;
   return d;
 }
-const typeConnu = el => (el.type === 'section' && el.largeur > 0 && el.hauteur > 0 && typeof el.nom === 'string') || (el.type === 'annot' && annotValide(el)) || (el.type === 'liaison' && Array.isArray(el.de) && el.de.length && Array.isArray(el.vers) && el.vers.length) || (el.type === 'signet' && isFinite(el.x) && isFinite(el.y) && el.zoom > 0) || (el.type === 'lien' && typeof el.signet === 'string' && el.largeur > 0) || (estMedia(el) && typeof el.fichier === 'string' && el.largeur > 0 && el.hauteur > 0) || (el.type === 'trait' && Array.isArray(el.points) && el.points.length) || (el.type === 'texte' && typeof el.texte === 'string') || (el.type === 'formule' && typeof el.latex === 'string' && el.largeur > 0 && el.hauteur > 0 && el.taille > 0);
+const typeConnu = el => (el.type === 'section' && el.largeur > 0 && el.hauteur > 0 && typeof el.nom === 'string') || (el.type === 'annot' && annotValide(el)) || (el.type === 'liaison' && Array.isArray(el.de) && el.de.length && Array.isArray(el.vers) && el.vers.length) || (el.type === 'signet' && isFinite(el.x) && isFinite(el.y) && el.zoom > 0) || (el.type === 'groupeSignets' && typeof el.nom === 'string') || (el.type === 'lien' && typeof el.signet === 'string' && el.largeur > 0) || (estMedia(el) && typeof el.fichier === 'string' && el.largeur > 0 && el.hauteur > 0) || (el.type === 'trait' && Array.isArray(el.points) && el.points.length) || (el.type === 'texte' && typeof el.texte === 'string') || (el.type === 'formule' && typeof el.latex === 'string' && el.largeur > 0 && el.hauteur > 0 && el.taille > 0);
 function charger(d) {
   d = migrer(d);
   if (d.version > VERSION_FORMAT) alert('Ce tableau a été créé par une version plus récente de l\'application. Certains éléments pourraient ne pas s\'afficher, mais ils seront conservés.');
   const { format, version, idTableau: id, cree, appareil, modifie: mod, modifieTexte, documentation, camera, signets: sg, supprimes: sp, elements: els, ...reste } = d;
   extras = reste; idTableau = id || nouvelId(); creeLe = cree || new Date().toISOString(); dernierModif = mod || 0;
   signets = [];
-  elements = []; inconnus = new Map(); parId.clear(); signetsM.clear(); annotsM.clear(); liaisonsM.clear(); annotsVersion++; supprimes = new Map(Object.entries(sp || {}));
+  elements = []; inconnus = new Map(); parId.clear(); signetsM.clear(); groupesM.clear(); annotsM.clear(); liaisonsM.clear(); annotsVersion++; supprimes = new Map(Object.entries(sp || {}));
   let maxOrdre = 0;
   for (const [, t] of supprimes) dernierT = Math.max(dernierT, t);
   for (const el of els || []) {
@@ -3375,6 +3541,7 @@ function charger(d) {
     if (typeConnu(el)) {
       if (typeof el.ordre !== 'number') el.ordre = maxOrdre + 1;
       if (el.type === 'signet') { signetsM.set(el.id, el); parId.set(el.id, el); }
+      else if (el.type === 'groupeSignets') { groupesM.set(el.id, el); parId.set(el.id, el); }
       else if (el.type === 'annot') { annotsM.set(el.id, el); parId.set(el.id, el); }
       else if (el.type === 'liaison') { liaisonsM.set(el.id, el); parId.set(el.id, el); }
       else { calculerBoite(el); elements.push(el); parId.set(el.id, el); }
