@@ -3227,6 +3227,12 @@ function construireOutilsVis() {
   act('↶', 'Annuler', 'Annuler', () => { annuler(); });
   act('↷', 'Rétablir', 'Rétablir', () => { retablir(); });
   act('🗑️', 'Supprimer', 'Supprimer la sélection', supprimerSelVis, 'visSuppr');
+  if (ECRAN_TACTILE) {   // mêmes réglages que sur le tableau (partagés)
+    sep();
+    boutons.visVerrou = act('🔓', 'Verrou', '', basculerVerrou, 'visVerrou');
+    boutons.visDoigts = act('☝️', 'Doigts', '', basculerDoigts);
+    majBoutonsTactiles();
+  }
   majOutilsVis();
 }
 function choisirOutilVis(o) { terminerTexteVis(); reglagesVis.outil = o; if (o !== 'selection') selVis.clear(); garderReglagesVis(); majOutilsVis(); peindreTousVis(); }
@@ -3637,16 +3643,16 @@ window.addEventListener('focus', () => verifierFichiersModifies());
 
 // ---------- Stylet seul / doigts ----------
 function majBoutonsTactiles() {
-  if (boutons.doigts) {
-    boutons.doigts.classList.toggle('actif', dessinDoigts);
-    boutons.doigts.querySelector('.lb').textContent = dessinDoigts ? 'Doigts ✓' : 'Doigts';
-    boutons.doigts.title = dessinDoigts ? 'Les doigts dessinent aussi (comme le stylet). Toucher pour que seul le stylet dessine.' : 'Seul le stylet dessine ; 1 doigt déplace, 2 doigts zooment. Toucher pour permettre de dessiner avec les doigts.';
+  for (const d of [boutons.doigts, boutons.visDoigts]) if (d) {
+    d.classList.toggle('actif', dessinDoigts);
+    d.querySelector('.lb').textContent = dessinDoigts ? 'Doigts ✓' : 'Doigts';
+    d.title = dessinDoigts ? 'Les doigts dessinent aussi (comme le stylet). Toucher pour que seul le stylet dessine.' : 'Seul le stylet dessine ; 1 doigt déplace, 2 doigts zooment. Toucher pour permettre de dessiner avec les doigts.';
   }
-  if (boutons.verrou) {
-    boutons.verrou.classList.toggle('verrouille', verrouStylet);
-    boutons.verrou.querySelector('.ic').textContent = verrouStylet ? '🔒' : '🔓';
-    boutons.verrou.querySelector('.lb').textContent = verrouStylet ? 'Stylet seul' : 'Verrou';
-    boutons.verrou.title = verrouStylet ? 'Verrou activé : seul le stylet agit (dessin et boutons). Toucher ce bouton pour déverrouiller.' : 'Activer le verrou : seul le stylet agit, la paume et les doigts sont ignorés partout (la vue ne bouge plus).';
+  for (const v of [boutons.verrou, boutons.visVerrou]) if (v) {
+    v.classList.toggle('verrouille', verrouStylet);
+    v.querySelector('.ic').textContent = verrouStylet ? '🔒' : '🔓';
+    v.querySelector('.lb').textContent = verrouStylet ? 'Stylet seul' : 'Verrou';
+    v.title = verrouStylet ? 'Verrou activé : seul le stylet agit (dessin et boutons). Toucher ce bouton pour déverrouiller.' : 'Activer le verrou : seul le stylet agit, la paume et les doigts sont ignorés partout (la vue ne bouge plus).';
   }
   document.documentElement.classList.toggle('verrou', verrouStylet);
 }
@@ -3666,7 +3672,7 @@ function basculerVerrou() {
 function bloquerHorsStylet(e) {
   if (!verrouStylet || e.pointerType === 'pen') return;
   if (!e.pointerType && e.type === 'click' && e.detail === 0) return;      // clavier
-  if (e.target && e.target.closest && e.target.closest('#bVerrou')) return;
+  if (e.target && e.target.closest && e.target.closest('#bVerrou, #visVerrou')) return;
   e.preventDefault(); e.stopImmediatePropagation();
 }
 for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'click', 'dblclick', 'contextmenu', 'mousedown'])
