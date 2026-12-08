@@ -104,6 +104,21 @@ html.uiReplie #barreHaut .replier button .lb{display:inline;font-size:10px}
 #listeSignets .nomSignet{flex:1;min-width:0;font:inherit;font-size:14px;padding:8px;border:2px solid #74c0fc;border-radius:7px}
 #panneauRecherche{position:fixed;top:calc(var(--basBarre) + 8px);right:8px;bottom:8px;width:340px;z-index:12;display:none;flex-direction:column;gap:8px;background:var(--barre);border:1px solid var(--bord);border-radius:12px;padding:10px;box-shadow:0 2px 10px rgba(0,0,0,.1)}
 #panneauRecherche.ouvert{display:flex}
+#panneauCorbeille{position:fixed;top:calc(var(--basBarre) + 8px);right:8px;bottom:8px;width:360px;z-index:12;display:none;flex-direction:column;gap:8px;background:var(--barre);border:1px solid var(--bord);border-radius:12px;padding:10px;box-shadow:0 2px 10px rgba(0,0,0,.1)}
+#panneauCorbeille.ouvert{display:flex}
+#panneauCorbeille .entete{display:flex;align-items:center;justify-content:space-between;font-size:16px;padding-left:4px}
+#panneauCorbeille .entete button{min-width:36px;height:36px}
+#infoCorbeille{font-size:13px;color:var(--doux);line-height:1.45;padding:0 4px}
+#bViderCorbeille{height:40px;flex-direction:row;font-size:13.5px;background:var(--rougeFond2);color:#c92a2a;border:1px solid #ffa8a8}
+#listeCorbeille{overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+#listeCorbeille .fc{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--bord);border-radius:10px;padding:6px}
+#listeCorbeille .fc .apercu{flex:none;width:56px;height:56px;border-radius:7px;background:var(--bande);display:flex;align-items:center;justify-content:center;font-size:26px;overflow:hidden}
+#listeCorbeille .fc .apercu img{width:100%;height:100%;object-fit:cover}
+#listeCorbeille .fc .infos{flex:1;min-width:0;font-size:13.5px;font-weight:600;line-height:1.3}
+#listeCorbeille .fc .infos div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#listeCorbeille .fc .infos small{display:block;font-weight:400;font-size:11.5px;color:var(--doux)}
+#listeCorbeille .fc button{flex:none;min-width:40px;width:40px;height:40px;padding:0;font-size:17px}
+#listeCorbeille .fc button[data-a=effacer]{color:#e03131}
 #panneauRecherche .entete{display:flex;align-items:center;justify-content:space-between;font-size:16px;padding-left:4px}
 #panneauRecherche .entete button{min-width:36px;height:36px}
 #champRecherche{font:inherit;font-size:16px;padding:10px 12px;border:2px solid var(--champ);border-radius:10px;width:100%}
@@ -243,6 +258,10 @@ button.choixCouleur::after{content:'▾';position:absolute;right:-3px;bottom:-5p
   <input id="champRecherche" type="search" placeholder="Textes, formules, PDF, signets…" autocomplete="off" spellcheck="false">
   <div id="infoRecherche"></div>
   <div id="resultats"></div></div>
+<div id="panneauCorbeille"><div class="entete"><b>♻️ Corbeille</b><button type="button" id="bFermerCorbeille" title="Fermer">✕</button></div>
+  <div id="infoCorbeille"></div>
+  <button type="button" id="bViderCorbeille">✕ Tout supprimer définitivement</button>
+  <div id="listeCorbeille"></div></div>
 <div id="carte" title="Mini-carte : clique ou glisse pour te déplacer"><canvas id="miniCarte"></canvas></div>
 <div id="fenFormule"><div class="carte">
   <h2>∑ Formule mathématique</h2>
@@ -322,6 +341,7 @@ const DOC = [
   "pdf : une entrée par page ; mêmes champs qu'image + page (numéro à partir de 1). Les traits posés par-dessus sont des éléments normaux avec un ordre plus grand.",
   "Prévu : champ facultatif repere (id d'un repère imbriqué ; absent = repère racine) pour le zoom vraiment infini ; types image / pdf / vocal avec fichier = chemin relatif dans fichiers/.",
   "signet : nom, x, y, zoom (une vue enregistrée, listée dans la barre latérale, pas dessinée sur le tableau) ; facultatif : groupe (id d'un groupeSignets), rang (ordre dans son groupe).",
+  "fichierSupprime : fiche de corbeille créée quand on supprime le dernier élément qui utilise un fichier (photo, PDF, vocal, document) ; fichier, nom, els (copies des éléments supprimés, pour les remettre), quand (ms). Le fichier reste dans fichiers/ jusqu'à « Supprimer définitivement ».",
   "groupeSignets : groupe de signets dans la barre latérale ; nom, parent (id du groupe qui le contient, absent = racine), rang (ordre parmi ses voisins).",
   "lien : bouton sur le tableau vers un signet ; x, y, largeur, hauteur, signet (id du signet).",
   "formule : formule mathématique ; x, y (haut-gauche), largeur, hauteur (monde), latex = code LaTeX (rendu par MathJax, lib/mathjax), taille = hauteur d'un « em » en unités monde, couleur. Si on change latex à la main, largeur/hauteur seront recalculées à la prochaine modification.",
@@ -397,6 +417,7 @@ function calculerBoite(el) {
 function inserer(el) {
   if (el.type === 'signet') { signetsM.set(el.id, el); parId.set(el.id, el); return; }
   if (el.type === 'groupeSignets') { groupesM.set(el.id, el); parId.set(el.id, el); return; }
+  if (el.type === 'fichierSupprime') { corbeilleM.set(el.id, el); parId.set(el.id, el); return; }
   if (el.type === 'annot') { annotsM.set(el.id, el); parId.set(el.id, el); annotsVersion++; return; }
   if (el.type === 'liaison') { liaisonsM.set(el.id, el); parId.set(el.id, el); return; }
   if (!el._b) calculerBoite(el);
@@ -408,6 +429,7 @@ function retirer(id) {
   const el = parId.get(id); if (!el) return;
   if (el.type === 'signet') { signetsM.delete(id); parId.delete(id); return; }
   if (el.type === 'groupeSignets') { groupesM.delete(id); parId.delete(id); return; }
+  if (el.type === 'fichierSupprime') { corbeilleM.delete(id); parId.delete(id); return; }
   if (el.type === 'annot') { annotsM.delete(id); parId.delete(id); annotsVersion++; return; }
   if (el.type === 'liaison') { liaisonsM.delete(id); parId.delete(id); return; }
   const i = elements.indexOf(el); if (i >= 0) elements.splice(i, 1);
@@ -420,7 +442,21 @@ function appliquer(op, inverse) {
   for (const el of r) { retirer(el.id); supprimes.set(el.id, t); }
   for (const el of a) { el.t = t; supprimes.delete(el.id); inserer(el); }
 }
-function executer(op) { if (lectureSeule) return; if (!op.retirer.length && !op.ajouter.length) return; appliquer(op, false); enregistrer(op); }
+function executer(op) { if (lectureSeule) return; if (!op.retirer.length && !op.ajouter.length) return; ficheCorbeille(op); appliquer(op, false); enregistrer(op); }
+// Quand une opération retire le dernier élément qui utilise un fichier, on ajoute une fiche « fichierSupprime »
+// (dans la même opération : Ctrl+Z l'enlève aussi). Le fichier lui-même n'est pas effacé.
+function ficheCorbeille(op) {
+  const parFichier = new Map();
+  for (const el of op.retirer) if (el.fichier && el.type !== 'annot' && el.type !== 'fichierSupprime') { if (!parFichier.has(el.fichier)) parFichier.set(el.fichier, []); parFichier.get(el.fichier).push(el); }
+  if (!parFichier.size) return;
+  const retires = new Set(op.retirer.map(e => e.id)), ajoutes = new Set(op.ajouter.filter(e => e.fichier).map(e => e.fichier));
+  for (const [f, els] of parFichier) {
+    if (ajoutes.has(f) || elements.some(e => e.fichier === f && !retires.has(e.id))) continue;
+    const vieille = [...corbeilleM.values()].find(c => c.fichier === f);
+    if (vieille) op.retirer.push(vieille);
+    op.ajouter.push({ id: nouvelId(), type: 'fichierSupprime', ordre: prochainOrdre++, fichier: f, nom: els[0].nom || f.replace(/^fichiers\//, ''), quand: Date.now(), els: els.map(copie) });
+  }
+}
 function enregistrer(op) {
   if (lectureSeule) return;
   if (!op.retirer.length && !op.ajouter.length) return;
@@ -1999,6 +2035,7 @@ function dessinerEnregistrement(c) {
    Un « lien » = bouton posé sur le tableau qui amène à un signet.
    ===================================================================== */
 const signetsM = new Map();                       // id → signet
+const corbeilleM = new Map();                     // id → fiche de corbeille (fichierSupprime)
 const groupesM = new Map();                       // id → groupe de signets {nom, parent, rang}
 const listeSignets = () => [...signetsM.values()].sort((a, b) => a.ordre - b.ordre);
 // Arbre des signets = imbrication des sections du tableau (calculée, rien à créer) :
@@ -2122,6 +2159,7 @@ const echapper = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '
 let signetEnRenommage = null;
 function ouvrirPanneauSignets(ouvert) {
   if (ouvert && rechercheOuverte()) ouvrirRecherche(false);
+  if (ouvert && corbeilleOuverte()) ouvrirCorbeille(false);
   $('#panneauSignets').classList.toggle('ouvert', ouvert);
   if (boutons.signets) boutons.signets.classList.toggle('actif', ouvert);
   try { localStorage.setItem('sb_signets', ouvert ? '1' : '0'); } catch (_) {}
@@ -2551,6 +2589,7 @@ function afficherResultats(res) {
 const rechercheOuverte = () => $('#panneauRecherche').classList.contains('ouvert');
 function ouvrirRecherche(ouvert) {
   if (ouvert && panneauOuvert()) ouvrirPanneauSignets(false);
+  if (ouvert && corbeilleOuverte()) ouvrirCorbeille(false);
   $('#panneauRecherche').classList.toggle('ouvert', ouvert);
   if (boutons.recherche) boutons.recherche.classList.toggle('actif', ouvert);
   if (ouvert) { const c = $('#champRecherche'); setTimeout(() => { c.focus(); c.select(); }, 0); lancerRecherche(); }
@@ -3311,6 +3350,7 @@ function construireInterface() {
   bouton(gA, { cls: 'edition', ic: '📎', lb: 'Importer', titre: 'Importer une photo ou un PDF (I). Aussi : glisser-déposer un fichier, ou Ctrl+V.', action: () => ouvrirImport() });
   boutons.recherche = bouton(gA, { ic: '🔍', lb: 'Rechercher', titre: 'Rechercher dans les textes, formules, noms de fichiers, signets et le contenu des PDF (Ctrl+F)', action: () => ouvrirRecherche(!rechercheOuverte()) });
   boutons.signets = bouton(gA, { ic: '🔖', lb: 'Sections', titre: 'Afficher / cacher la liste des sections (L) : toucher une section pour y aller', action: () => ouvrirPanneauSignets(!panneauOuvert()) });
+  boutons.corbeille = bouton(gA, { ic: '♻️', lb: 'Corbeille', titre: 'Corbeille : les photos, PDF, vocaux et documents supprimés. Les remettre, ou les supprimer définitivement pour libérer l\'espace.', action: () => ouvrirCorbeille(!corbeilleOuverte()), cls: 'edition' });
   boutons.supprimer = bouton(gA, { ic: '🗑️', lb: 'Supprimer', titre: 'Supprimer la sélection (Suppr)', action: supprimerSelection, cls: 'edition' });
   boutons.coller = bouton(gA, { ic: '📋', lb: 'Coller', titre: 'Coller les éléments copiés (Ctrl+V)', action: collerIci, cls: 'edition' });
 
@@ -3329,6 +3369,7 @@ function construireInterface() {
   replierInterface(replie, true);
 
   construirePanneauSignets();
+  construireCorbeille();
   construireEtape5();
   construireBarreSel();
   $('#visFermer').onclick = fermerVisionneuse;
@@ -3438,7 +3479,7 @@ function stockageLocal(h) {
     },
     async lister(sous, filtre) {
       const d = sous ? await h.getDirectoryHandle(sous, { create: true }) : h, res = [];
-      for await (const [nom, e] of d.entries()) if (e.kind === 'file' && (!filtre || filtre.test(nom))) res.push({ nom, date: (await e.getFile()).lastModified });
+      for await (const [nom, e] of d.entries()) if (e.kind === 'file' && (!filtre || filtre.test(nom))) { const f = await e.getFile(); res.push({ nom, date: f.lastModified, taille: f.size }); }
       return res;
     },
     async lireBlob(chemin) {
@@ -3447,8 +3488,143 @@ function stockageLocal(h) {
     },
     async existe(chemin) { try { const [d, n] = await dossierDe(chemin, false); await d.getFileHandle(n); return true; } catch (err) { return introuvable(err) ?? false; } },
     async supprimer(chemin) { const [d, n] = await dossierDe(chemin, false); await d.removeEntry(n); },
+    async supprimerDefinitivement(chemin) { try { const [d, n] = await dossierDe(chemin, false); await d.removeEntry(n); } catch (err) { introuvable(err); } },
     async creerDossier(nom) { await h.getDirectoryHandle(nom, { create: true }); }
   };
+}
+
+/* ------------------------- Corbeille des fichiers -------------------------
+   Un fichier de fichiers/ que plus aucun élément du tableau n'utilise est « dans la corbeille ».
+   Fiche fichierSupprime (synchronisée) = de quoi le remettre où il était. Un fichier sans fiche
+   (supprimé avant la corbeille) est remis au centre de l'écran. « Supprimer définitivement » efface le
+   fichier (sur Drive : vraiment effacé, pas mis dans la corbeille de Drive) et ses annotations. */
+const corbeilleOuverte = () => $('#panneauCorbeille').classList.contains('ouvert');
+const RECENT_CORBEILLE = 5 * 60 * 1000;   // un fichier tout juste importé ailleurs n'est pas encore dans le tableau fusionné
+let urlsCorbeille = [], contenuCorbeille = [];
+function ouvrirCorbeille(ouvert) {
+  if (ouvert && panneauOuvert()) ouvrirPanneauSignets(false);
+  if (ouvert && rechercheOuverte()) ouvrirRecherche(false);
+  $('#panneauCorbeille').classList.toggle('ouvert', ouvert);
+  if (boutons.corbeille) boutons.corbeille.classList.toggle('actif', ouvert);
+  if (ouvert) majCorbeille(); else { for (const u of urlsCorbeille) URL.revokeObjectURL(u); urlsCorbeille = []; }
+}
+function fichiersUtilises() {
+  const u = new Set();
+  for (const el of elements) if (el.fichier) u.add(el.fichier);
+  for (const el of inconnus.values()) if (el.fichier && el.type !== 'fichierSupprime') u.add(el.fichier);
+  return u;
+}
+const sorteFichier = n => /\.pdf$/i.test(n) ? 'pdf' : /\.(png|jpe?g|gif|webp|bmp|svg|heic|heif|avif)$/i.test(n) ? 'image' : /\.(m4a|webm|mp3|ogg|wav|aac)$/i.test(n) ? 'son' : 'autre';
+async function calculerCorbeille() {
+  const utilises = fichiersUtilises(), liste = await stockage.lister('fichiers'), presents = new Map(liste.map(f => ['fichiers/' + f.nom, f]));
+  const fiches = new Map(); for (const c of corbeilleM.values()) if (!fiches.has(c.fichier) || fiches.get(c.fichier).quand < c.quand) fiches.set(c.fichier, c);
+  // fiches périmées (fichier remis en usage ou déjà effacé) : on les retire sans passer par Annuler
+  const perimees = [...corbeilleM.values()].filter(c => utilises.has(c.fichier) || !presents.has(c.fichier));
+  if (perimees.length && !lectureSeule) { appliquer({ retirer: perimees, ajouter: [] }, false); modifie(); }
+  const res = [];
+  for (const [chemin, f] of presents) {
+    if (utilises.has(chemin)) continue;
+    const fiche = fiches.get(chemin);
+    if (!fiche && Date.now() - f.date < RECENT_CORBEILLE) continue;
+    res.push({ chemin, nom: fiche ? fiche.nom : f.nom.replace(/^\d{4}-\d\d-\d\d_(\d+_)?/, ''), taille: f.taille || 0, quand: fiche ? fiche.quand : f.date, fiche });
+  }
+  return res.sort((a, b) => b.quand - a.quand);
+}
+async function majCorbeille() {
+  const div = $('#listeCorbeille'), info = $('#infoCorbeille');
+  if (!stockage) { info.textContent = 'Ouvre d\'abord ton dossier.'; return; }
+  info.textContent = 'Recherche des fichiers supprimés…';
+  try { contenuCorbeille = await calculerCorbeille(); }
+  catch (err) { info.textContent = '⚠ Impossible de lire le dossier fichiers (hors ligne ?). Réessaie plus tard.'; div.innerHTML = ''; return; }
+  if (!corbeilleOuverte()) return;
+  for (const u of urlsCorbeille) URL.revokeObjectURL(u); urlsCorbeille = [];
+  const total = contenuCorbeille.reduce((n, e) => n + e.taille, 0);
+  $('#bViderCorbeille').style.display = contenuCorbeille.length ? '' : 'none';
+  info.innerHTML = contenuCorbeille.length
+    ? `<b>${contenuCorbeille.length} fichier${contenuCorbeille.length > 1 ? 's' : ''}</b> · ${tailleLisible(total)} d'espace utilisé.<br>↩ remet sur le tableau · ✕ supprime définitivement.`
+    : 'La corbeille est vide.<br>Quand tu supprimes une photo, un PDF, un vocal ou un document du tableau, son fichier arrive ici : tu pourras le remettre ou le supprimer définitivement pour libérer l\'espace.';
+  const ic = { pdf: '📄', image: '🖼️', son: '🎤', autre: '📎' };
+  div.innerHTML = contenuCorbeille.map((e, i) => `<div class="fc" data-i="${i}">
+      <div class="apercu">${ic[sorteFichier(e.chemin)]}</div>
+      <div class="infos"><div title="${echapper(e.nom)}">${echapper(e.nom)}</div><small>${tailleLisible(e.taille)} · supprimé le ${new Date(e.quand).toLocaleDateString('fr-CA', { day: 'numeric', month: 'short' })}${e.fiche ? '' : ' (sans position)'}</small></div>
+      <button data-a="remettre" title="Remettre sur le tableau${e.fiche ? ' à sa place' : ' (au centre de l\'écran)'}">↩</button>
+      <button data-a="effacer" title="Supprimer définitivement (libère l'espace ; irréversible)">✕</button></div>`).join('');
+  // aperçus des photos (après coup, un par un)
+  for (const [i, e] of contenuCorbeille.entries()) {
+    if (sorteFichier(e.chemin) !== 'image' || !corbeilleOuverte()) continue;
+    try { const b = await stockage.lireBlob(e.chemin); if (!b) continue; const u = URL.createObjectURL(b); urlsCorbeille.push(u);
+      const a = div.querySelector(`.fc[data-i="${i}"] .apercu`); if (a) a.innerHTML = `<img src="${u}" alt="">`; } catch (_) {}
+  }
+}
+function confirmer(titre, texte, bouton) {
+  return new Promise(res => {
+    const d = $('#choix');
+    d.innerHTML = `<div class="carte"><h2>${titre}</h2><p style="line-height:1.5">${texte}</p>
+      <div class="boutons" style="flex-direction:row;justify-content:flex-end;margin-top:14px"><button data-m="" class="second">Annuler</button><button data-m="ok" style="background:#e03131">${bouton}</button></div></div>`;
+    d.style.display = 'flex';
+    const fin = v => { d.style.display = 'none'; window.removeEventListener('keydown', k, true); res(v); };
+    const k = e => { if (e.key === 'Escape') { e.stopPropagation(); fin(false); } };
+    window.addEventListener('keydown', k, true);
+    d.querySelector('[data-m=ok]').onclick = () => fin(true);
+    d.querySelector('[data-m=""]').onclick = () => fin(false);
+  });
+}
+async function remettreFichier(e) {
+  let els;
+  if (e.fiche) els = e.fiche.els.map(c => { const k = copie(c); calculerBoite(k); return k; });
+  else {   // pas de fiche : au centre de l'écran
+    const z = cam.z, c = versMonde(W / 2, H / 2), sorte = sorteFichier(e.chemin);
+    let lw = 220, lh = 300, el = null;
+    if (sorte === 'image') {
+      const ent = await chargerImage(e.chemin).catch(() => null);
+      if (ent && ent.etat === 'ok') { const k = Math.min(1, (W * 0.6) / ent.lw, (H * 0.6) / ent.lh); lw = ent.lw * k; lh = ent.lh * k; }
+      el = { type: 'image' };
+    } else if (sorte === 'pdf') {
+      const ent = await ouvrirPdf(e.chemin).catch(() => null);
+      el = { type: 'document', pages: ent && ent.etat === 'ok' ? ent.doc.numPages : 1 };
+    } else el = { type: 'document', format: extension(e.chemin), taille: e.taille };
+    Object.assign(el, { id: nouvelId(), ordre: prochainOrdre++, x: c.x - lw / 2 / z, y: c.y - lh / 2 / z, largeur: lw / z, hauteur: lh / z, fichier: e.chemin, nom: e.nom });
+    calculerBoite(el); els = [el];
+  }
+  const op = { retirer: e.fiche ? [e.fiche] : [], ajouter: els };
+  appliquer(op, false); enregistrer(op);
+  choisirOutil('selection'); selection = new Set(els.map(x => x.id)); majBoutons();
+  const b = boiteIds(els.map(x => x.id)); if (b) allerVersBoite(b, els.map(x => x.id));
+  message(`↩ « ${e.nom} » remis sur le tableau.`, 3000);
+  majCorbeille();
+}
+async function effacerFichiers(liste) {
+  let ok = 0, erreurs = 0;
+  for (const e of liste) {
+    try {
+      await stockage.supprimerDefinitivement(e.chemin);
+      const lies = [...annotsM.values(), ...corbeilleM.values()].filter(x => x.fichier === e.chemin);
+      if (lies.length) appliquer({ retirer: lies, ajouter: [] }, false);
+      if (bd) { const t = bd.transaction('kv', 'readwrite'); t.objectStore('kv').delete('blob:' + e.chemin); t.objectStore('kv').delete('textePdf1:' + e.chemin); }
+      cacheImages.delete(e.chemin); cachePdf.delete(e.chemin); textesPdf.delete(e.chemin);
+      for (const cle of [...cachePages.keys()]) if (cle.startsWith(e.chemin + '#')) cachePages.delete(cle);
+      ok++;
+    } catch (err) { console.error(err); erreurs++; }
+  }
+  if (ok) modifie();
+  message(erreurs ? `⚠ ${ok} supprimé${ok > 1 ? 's' : ''}, ${erreurs} impossible${erreurs > 1 ? 's' : ''} (hors ligne ?).` : `✕ ${ok} fichier${ok > 1 ? 's' : ''} supprimé${ok > 1 ? 's' : ''} définitivement.`, 4000);
+  majCorbeille();
+}
+function construireCorbeille() {
+  const p = $('#panneauCorbeille');
+  p.addEventListener('pointerdown', e => e.stopPropagation());
+  $('#bFermerCorbeille').onclick = () => ouvrirCorbeille(false);
+  $('#bViderCorbeille').onclick = async () => {
+    const l = contenuCorbeille.slice(); if (!l.length) return;
+    const t = l.reduce((n, e) => n + e.taille, 0);
+    if (await confirmer('✕ Vider la corbeille ?', `Les ${l.length} fichier${l.length > 1 ? 's' : ''} (${tailleLisible(t)}) seront supprimés définitivement, sur tous tes appareils. On ne pourra plus les récupérer.`, 'Tout supprimer')) effacerFichiers(l);
+  };
+  $('#listeCorbeille').addEventListener('click', async ev => {
+    const b = ev.target.closest('button'), l = ev.target.closest('.fc'); if (!b || !l) return;
+    const e = contenuCorbeille[+l.dataset.i]; if (!e) return;
+    if (b.dataset.a === 'remettre') remettreFichier(e);
+    else if (b.dataset.a === 'effacer' && await confirmer('✕ Supprimer définitivement ?', `« ${echapper(e.nom)} » (${tailleLisible(e.taille)}) sera effacé sur tous tes appareils. On ne pourra plus le récupérer.`, 'Supprimer')) effacerFichiers([e]);
+  });
 }
 
 /* ------------------------- Fichier tableau.json ------------------------- */
@@ -3461,7 +3637,7 @@ function serialiser() {
     documentation: DOC, camera: { x: cam.x, y: cam.y, zoom: cam.z },
     supprimes: Object.fromEntries(supprimes)
   });
-  const lignes = elements.concat(listeSignets(), [...groupesM.values()], [...annotsM.values()], [...liaisonsM.values()], [...inconnus.values()]).map(el => '    ' + JSON.stringify(el, remplaceur));
+  const lignes = elements.concat(listeSignets(), [...groupesM.values()], [...corbeilleM.values()], [...annotsM.values()], [...liaisonsM.values()], [...inconnus.values()]).map(el => '    ' + JSON.stringify(el, remplaceur));
   const s = JSON.stringify(entete, null, 2);
   return s.slice(0, -2) + ',\n  "elements": [\n' + lignes.join(',\n') + '\n  ]\n}\n';
 }
@@ -3474,14 +3650,14 @@ function migrer(d) {
   if (!d.version) d.version = 1;
   return d;
 }
-const typeConnu = el => (el.type === 'section' && el.largeur > 0 && el.hauteur > 0 && typeof el.nom === 'string') || (el.type === 'annot' && annotValide(el)) || (el.type === 'liaison' && Array.isArray(el.de) && el.de.length && Array.isArray(el.vers) && el.vers.length) || (el.type === 'signet' && isFinite(el.x) && isFinite(el.y) && el.zoom > 0) || (el.type === 'groupeSignets' && typeof el.nom === 'string') || (el.type === 'lien' && typeof el.signet === 'string' && el.largeur > 0) || (estMedia(el) && typeof el.fichier === 'string' && el.largeur > 0 && el.hauteur > 0) || (el.type === 'trait' && Array.isArray(el.points) && el.points.length) || (el.type === 'texte' && typeof el.texte === 'string') || (el.type === 'formule' && typeof el.latex === 'string' && el.largeur > 0 && el.hauteur > 0 && el.taille > 0);
+const typeConnu = el => (el.type === 'section' && el.largeur > 0 && el.hauteur > 0 && typeof el.nom === 'string') || (el.type === 'annot' && annotValide(el)) || (el.type === 'liaison' && Array.isArray(el.de) && el.de.length && Array.isArray(el.vers) && el.vers.length) || (el.type === 'signet' && isFinite(el.x) && isFinite(el.y) && el.zoom > 0) || (el.type === 'groupeSignets' && typeof el.nom === 'string') || (el.type === 'fichierSupprime' && typeof el.fichier === 'string') || (el.type === 'lien' && typeof el.signet === 'string' && el.largeur > 0) || (estMedia(el) && typeof el.fichier === 'string' && el.largeur > 0 && el.hauteur > 0) || (el.type === 'trait' && Array.isArray(el.points) && el.points.length) || (el.type === 'texte' && typeof el.texte === 'string') || (el.type === 'formule' && typeof el.latex === 'string' && el.largeur > 0 && el.hauteur > 0 && el.taille > 0);
 function charger(d) {
   d = migrer(d);
   if (d.version > VERSION_FORMAT) alert('Ce tableau a été créé par une version plus récente de l\'application. Certains éléments pourraient ne pas s\'afficher, mais ils seront conservés.');
   const { format, version, idTableau: id, cree, appareil, modifie: mod, modifieTexte, documentation, camera, signets: sg, supprimes: sp, elements: els, ...reste } = d;
   extras = reste; idTableau = id || nouvelId(); creeLe = cree || new Date().toISOString(); dernierModif = mod || 0;
   signets = [];
-  elements = []; inconnus = new Map(); parId.clear(); signetsM.clear(); groupesM.clear(); annotsM.clear(); liaisonsM.clear(); annotsVersion++; supprimes = new Map(Object.entries(sp || {}));
+  elements = []; inconnus = new Map(); parId.clear(); signetsM.clear(); groupesM.clear(); corbeilleM.clear(); annotsM.clear(); liaisonsM.clear(); annotsVersion++; supprimes = new Map(Object.entries(sp || {}));
   let maxOrdre = 0;
   for (const [, t] of supprimes) dernierT = Math.max(dernierT, t);
   for (const el of els || []) {
@@ -3492,6 +3668,7 @@ function charger(d) {
       if (typeof el.ordre !== 'number') el.ordre = maxOrdre + 1;
       if (el.type === 'signet') { signetsM.set(el.id, el); parId.set(el.id, el); }
       else if (el.type === 'groupeSignets') { groupesM.set(el.id, el); parId.set(el.id, el); }
+      else if (el.type === 'fichierSupprime') { corbeilleM.set(el.id, el); parId.set(el.id, el); }
       else if (el.type === 'annot') { annotsM.set(el.id, el); parId.set(el.id, el); }
       else if (el.type === 'liaison') { liaisonsM.set(el.id, el); parId.set(el.id, el); }
       else { calculerBoite(el); elements.push(el); parId.set(el.id, el); }
@@ -3793,10 +3970,10 @@ function stockageDrive(racineId, nomDossier) {
         const pid = await idDossier(sous, false); if (!pid) return [];
         const res = []; let page = '';
         do {
-          const p = new URLSearchParams({ q: `${qDrive(pid)} in parents and trashed=false and mimeType!='application/vnd.google-apps.folder'`, fields: 'nextPageToken,files(id,name,modifiedTime)', pageSize: '1000' });
+          const p = new URLSearchParams({ q: `${qDrive(pid)} in parents and trashed=false and mimeType!='application/vnd.google-apps.folder'`, fields: 'nextPageToken,files(id,name,modifiedTime,size)', pageSize: '1000' });
           if (page) p.set('pageToken', page);
           const r = await (await apiDrive(`${API_DRIVE}/files?` + p)).json();
-          for (const f of r.files || []) if (!filtre || filtre.test(f.name)) { res.push({ nom: f.name, date: dateDrive(f) }); fichiersId.set(sous ? sous + '/' + f.name : f.name, f.id); }
+          for (const f of r.files || []) if (!filtre || filtre.test(f.name)) { res.push({ nom: f.name, date: dateDrive(f), taille: +f.size || 0 }); fichiersId.set(sous ? sous + '/' + f.name : f.name, f.id); }
           page = r.nextPageToken;
         } while (page);
         ok(); return res;
@@ -3817,6 +3994,12 @@ function stockageDrive(racineId, nomDossier) {
     async supprimer(chemin) {      // mis à la corbeille de Drive (récupérable 30 jours)
       const id = await trouver(chemin); if (!id) return;
       await apiDrive(`${API_DRIVE}/files/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
+      fichiersId.delete(chemin);
+    },
+    async supprimerDefinitivement(chemin) {   // vraiment effacé (pas la corbeille de Drive) : libère l'espace
+      const id = await trouver(chemin); if (!id) return;
+      const r = await apiDrive(`${API_DRIVE}/files/${id}`, { method: 'DELETE' });
+      if (!r.ok && r.status !== 404) throw new Error('Drive a refusé la suppression (' + r.status + ')');
       fichiersId.delete(chemin);
     },
     async creerDossier(nom) { if (!lectureSeule) await idDossier(nom, true); },
