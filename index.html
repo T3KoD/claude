@@ -230,8 +230,8 @@ button.choixCouleur::after{content:'▾';position:absolute;right:-3px;bottom:-5p
 <div id="palette"></div>
 <button type="button" id="bRetour" title="Revenir où j'étais avant de suivre le lien">← Retour</button>
 <div id="choix"></div>
-<div id="panneauSignets"><div class="entete"><b>🔖 Signets et sections</b><button type="button" id="bFermerSignets" title="Fermer la liste (L)">✕</button></div>
-  <div class="ajouts"><button type="button" id="bAjouterSignet" title="Enregistre la position et le zoom actuels (B)">➕ Signet ici</button></div>
+<div id="panneauSignets"><div class="entete"><b>🔖 Sections</b><button type="button" id="bFermerSignets" title="Fermer la liste (L)">✕</button></div>
+  <div class="ajouts"><button type="button" id="bAjouterSignet" title="Tracer une nouvelle section sur le tableau (S)">▭ Nouvelle section</button></div>
   <div id="listeSignets"></div></div>
 <div id="panneauVocal"><span class="pointRouge"></span><b>Enregistrement</b><span id="tempsVocal">0:00</span>
   <span class="jauge"><span id="niveauVocal"></span></span>
@@ -2113,11 +2113,11 @@ function ouvrirPanneauSignets(ouvert) {
 }
 const panneauOuvert = () => $('#panneauSignets').classList.contains('ouvert');
 function majSignets() {
-  if (boutons.signets) boutons.signets.querySelector('.lb').textContent = signetsM.size ? `Signets (${signetsM.size})` : 'Signets';
+  if (boutons.signets) boutons.signets.querySelector('.lb').textContent = 'Sections';
   if (!panneauOuvert()) return;
   const div = $('#listeSignets');
   const { enfants, signets } = arbreSections();
-  if (!signetsM.size && !enfants.get(null).length) { div.innerHTML = `<p class="vide">Aucun signet ni section pour l'instant.<br>Place-toi où tu veux (position et zoom), puis clique sur « ➕ Signet ici ».<br>Les sections du tableau (▭) apparaissent ici aussi, rangées comme sur le tableau : une section tracée dans une autre devient sa sous-section, et chaque signet se range dans sa section.</p>`; return; }
+  if (!enfants.get(null).length) { div.innerHTML = `<p class="vide">Aucune section pour l'instant.<br>Trace une section (▭) sur le tableau : elle apparaît ici. Une section tracée dans une autre devient sa sous-section.</p>`; return; }
   const html = [];
   const nbDans = id => signets.get(id).length + enfants.get(id).reduce((n, c) => n + nbDans(c.id), 0);
   const ligneSignet = (x, prof) => html.push(`<div class="ligneS signet" data-id="${x.id}" data-k="s" style="margin-left:${prof * 16}px">
@@ -2127,15 +2127,14 @@ function majSignets() {
         <button data-a="poser" title="Poser un bouton vers ce signet sur le tableau">📌</button>
         <button data-a="suppr" title="Supprimer ce signet">🗑️</button></div>`);
   const ligneSection = (s, prof) => {
-    const sous = enfants.get(s.id), sgs = signets.get(s.id), vide = !sous.length && !sgs.length, ouvert = sectionOuverte(s.id, prof);
-    const c = encre(s.couleur && !NOIRS.has(s.couleur) ? s.couleur : '#1971c2'), nb = nbDans(s.id);
+    const sous = enfants.get(s.id), vide = !sous.length, ouvert = sectionOuverte(s.id, prof);
+    const c = encre(s.couleur && !NOIRS.has(s.couleur) ? s.couleur : '#1971c2'), nb = sous.length;
     html.push(`<div class="ligneS sectionS" data-id="${s.id}" data-k="sec" data-prof="${prof}" style="margin-left:${prof * 16}px">
         <button data-a="plier" class="plier" title="${vide ? '' : ouvert ? 'Replier' : 'Déplier'}" ${vide ? 'disabled' : ''}>${vide ? '' : ouvert ? '▼' : '▶'}</button>
-        <button class="aller" data-a="section" title="Aller à cette section"><span class="pastille" style="background:${c}"></span>${echapper(s.nom || 'Section')}${nb ? `<span class="nb">${nb} signet${nb > 1 ? 's' : ''}</span>` : ''}</button>
+        <button class="aller" data-a="section" title="Aller à cette section"><span class="pastille" style="background:${c}"></span>${echapper(s.nom || 'Section')}${nb ? `<span class="nb">${nb}</span>` : ''}</button>
         <button data-a="renSection" title="Renommer la section">✏️</button></div>`);
-    if (ouvert) { for (const x of sgs) ligneSignet(x, prof + 1); for (const t of sous) ligneSection(t, prof + 1); }
+    if (ouvert) for (const t of sous) ligneSection(t, prof + 1);
   };
-  for (const x of signets.get(null)) ligneSignet(x, 0);
   for (const t of enfants.get(null)) ligneSection(t, 0);
   div.innerHTML = html.join('');
   const champ = div.querySelector('.nomSignet');
@@ -2159,7 +2158,7 @@ function construirePanneauSignets() {
   const p = $('#panneauSignets');
   p.addEventListener('pointerdown', e => e.stopPropagation());
   $('#bFermerSignets').onclick = () => ouvrirPanneauSignets(false);
-  $('#bAjouterSignet').onclick = () => ajouterSignet();
+  $('#bAjouterSignet').onclick = () => { choisirOutil('section'); message('Trace le cadre de la section sur le tableau (dans une autre section pour en faire une sous-section).', 3500); };
   $('#listeSignets').addEventListener('click', e => {
     const b = e.target.closest('button'), ligne = e.target.closest('.ligneS'); if (!b || !ligne) return;
     const id = ligne.dataset.id;
@@ -3193,7 +3192,7 @@ window.addEventListener('keydown', e => {
   if (lectureSeule && !['0', 'f', '+', '=', '-', 'd', 'n', '/', 'l', 'u', 'escape', 'h'].includes(k)) return;
   const actions = {
     v: () => choisirOutil('selection'), h: () => choisirOutil('main'), p: () => choisirOutil('crayon'),
-    e: () => choisirOutil('gomme'), s: () => choisirOutil('section'), t: () => choisirOutil('texte'), m: () => choisirOutil('vocal'), x: () => choisirOutil('formule'), d: () => appliquerTheme(!sombre, true), n: () => ouvrirCarte(!carteOuverte()), '/': () => ouvrirRecherche(true), b: () => ajouterSignet(), l: () => ouvrirPanneauSignets(!panneauOuvert()), u: () => replierInterface(!document.documentElement.classList.contains('uiReplie')),
+    e: () => choisirOutil('gomme'), s: () => choisirOutil('section'), t: () => choisirOutil('texte'), m: () => choisirOutil('vocal'), x: () => choisirOutil('formule'), d: () => appliquerTheme(!sombre, true), n: () => ouvrirCarte(!carteOuverte()), '/': () => ouvrirRecherche(true), l: () => ouvrirPanneauSignets(!panneauOuvert()), u: () => replierInterface(!document.documentElement.classList.contains('uiReplie')),
     '1': () => choisirTaille(0), '2': () => choisirTaille(1), '3': () => choisirTaille(2), '4': () => choisirTaille(3),
     delete: supprimerSelection, backspace: supprimerSelection,
     escape: () => { selection.clear(); majBoutons(); demanderRendu(); },
@@ -3293,7 +3292,7 @@ function construireInterface() {
   boutons.retablir = bouton(gA, { ic: '↷', lb: 'Rétablir', titre: 'Rétablir (Ctrl+Y)', action: retablir, cls: 'edition' });
   bouton(gA, { cls: 'edition', ic: '📎', lb: 'Importer', titre: 'Importer une photo ou un PDF (I). Aussi : glisser-déposer un fichier, ou Ctrl+V.', action: () => ouvrirImport() });
   boutons.recherche = bouton(gA, { ic: '🔍', lb: 'Rechercher', titre: 'Rechercher dans les textes, formules, noms de fichiers, signets et le contenu des PDF (Ctrl+F)', action: () => ouvrirRecherche(!rechercheOuverte()) });
-  boutons.signets = bouton(gA, { ic: '🔖', lb: 'Signets', titre: 'Afficher / cacher la liste des signets (L). Ajouter un signet ici : B', action: () => ouvrirPanneauSignets(!panneauOuvert()) });
+  boutons.signets = bouton(gA, { ic: '🔖', lb: 'Sections', titre: 'Afficher / cacher la liste des sections (L) : toucher une section pour y aller', action: () => ouvrirPanneauSignets(!panneauOuvert()) });
   boutons.supprimer = bouton(gA, { ic: '🗑️', lb: 'Supprimer', titre: 'Supprimer la sélection (Suppr)', action: supprimerSelection, cls: 'edition' });
   boutons.coller = bouton(gA, { ic: '📋', lb: 'Coller', titre: 'Coller les éléments copiés (Ctrl+V)', action: collerIci, cls: 'edition' });
 
