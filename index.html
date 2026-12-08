@@ -15,7 +15,7 @@
 :root{--barre:#f8f9fa;--bord:#dee2e6;--actif:#d0ebff;--actifBord:#1971c2;--texte:#212529;--fond:#fff;--surface:#fff;--survol:#e9ecef;--doux:#868e96;--texte2:#495057;--champ:#ced4da;--second:#e9ecef;--accueil:#f1f3f5;--palette:#f1f3f5;--survolBleu:#e7f5ff;--voile:rgba(33,37,41,.35);--ombre:rgba(0,0,0,.08);--rougeFond:#fff5f5;--rougeFond2:#ffe3e3;--mark:#ffe066;color-scheme:light}
 html.sombre{--barre:#25262b;--bord:#373a40;--actif:#1c3a5a;--actifBord:#4dabf7;--texte:#e9ecef;--fond:#1a1b1e;--surface:#2c2e33;--survol:#373a40;--doux:#909296;--texte2:#c1c2c5;--champ:#4a4d55;--second:#373a40;--accueil:#141517;--palette:#373a40;--survolBleu:#1c3a5a;--voile:rgba(0,0,0,.55);--ombre:rgba(0,0,0,.4);--rougeFond:#3b1f22;--rougeFond2:#4a2226;--mark:#8a6d00;color-scheme:dark}
 html.sombre #listeSignets .nomSignet,html.sombre #champRecherche,html.sombre #champFormule{background:var(--surface);color:var(--texte)}
-html.sombre #message{background:var(--second);color:var(--texte)}
+html.sombre #message{background:var(--second);color:var(--texte);z-index:60}
 html.sombre button.couleur{border-color:var(--barre)}
 html.sombre #carte,html.sombre .groupe,html.sombre #etat{box-shadow:0 2px 8px var(--ombre)}
 *{box-sizing:border-box}
@@ -42,7 +42,7 @@ button.couleur.actif{box-shadow:0 0 0 3px var(--actifBord)}
 #etat.erreur{background:var(--rougeFond2);border-color:#e03131;color:#c92a2a;cursor:pointer}
 #nomDossier{font-size:12px;color:var(--doux);padding:0 6px;align-self:center;pointer-events:auto}
 #editeur{position:fixed;display:none;z-index:5;margin:0;padding:0;border:0;outline:none;background:transparent;resize:none;overflow:hidden;white-space:pre;box-shadow:0 0 0 1px #74c0fc;border-radius:2px;line-height:1.3;font-family:"Segoe UI",system-ui,sans-serif}
-#message{position:fixed;top:130px;left:50%;transform:translateX(-50%);z-index:20;display:none;background:#212529;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;max-width:80vw;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+#message{position:fixed;top:130px;left:50%;transform:translateX(-50%);z-index:60;display:none;background:#212529;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;max-width:80vw;box-shadow:0 4px 14px rgba(0,0,0,.2)}
 #panneauVocal{position:fixed;top:132px;left:50%;transform:translateX(-50%);z-index:30;display:none;align-items:center;gap:10px;background:var(--rougeFond);border:2px solid #ffa8a8;border-radius:14px;padding:8px 12px;box-shadow:0 4px 14px rgba(0,0,0,.15);font-size:15px}
 #panneauVocal #tempsVocal{font-variant-numeric:tabular-nums;font-weight:600;color:#c92a2a;min-width:42px}
 #panneauVocal .pointRouge{width:12px;height:12px;border-radius:50%;background:#e03131;animation:clignote 1s infinite}
@@ -121,7 +121,10 @@ html.sombre #etat.attente{background:#3d3200;border-color:#e67700;color:#ffe066}
 .visAttente{color:var(--doux);margin-top:40px}
 button.verrouille{background:#e03131!important;color:#fff!important;border-color:#c92a2a!important}
 html.verrou #scene{cursor:not-allowed}
-#choix{position:fixed;inset:0;z-index:40;background:var(--voile);display:none;align-items:center;justify-content:center}
+#choix .toujours{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--texte2);padding:4px 2px}
+#choix .toujours input{width:20px;height:20px}
+#choix .aide{font-size:13px;color:var(--doux);line-height:1.45;margin:10px 0 0}
+#choix{position:fixed;inset:0;z-index:50;background:var(--voile);display:none;align-items:center;justify-content:center}
 #choix .carte{background:var(--surface);border-radius:16px;padding:24px 28px;max-width:520px;box-shadow:0 8px 30px rgba(0,0,0,.2)}
 #choix h2{margin:0 0 16px;font-size:20px;word-break:break-word}
 #choix .boutons{display:flex;flex-direction:column;gap:10px}
@@ -3032,20 +3035,120 @@ function fermerVisionneuse() {
 // PowerPoint), « Annoter » pour un PDF, ou ⋮ → « Ouvrir avec » pour choisir une autre app. Le fichier modifié reste
 // au même endroit dans Drive, et l'app le recharge toute seule (voir verifierFichiersModifies).
 const ANDROID_PROBABLE = EST_ANDROID || (/Linux/.test(navigator.userAgent) && !/CrOS/.test(navigator.userAgent) && navigator.maxTouchPoints > 0);
+// ---------- Ouvrir dans l'app de son choix (tablette) ----------
+// 1) « Partager » : la feuille de partage d'Android (PDF, photos, sons, textes ; Chrome n'autorise pas Word/Excel ici).
+// 2) « Ouvrir avec… » : téléchargement d'une copie ; Android propose alors l'app (avec « Toujours »).
+// 3) Google Drive : modification sur place (Docs/Sheets/Slides, annotation PDF, ou ⋮ → Ouvrir avec).
+// Retour : dans l'autre app, Partager → Second brain ; l'app propose de remplacer le fichier d'origine.
+const MODES_OUVERTURE = { partage: '📤 Choisir une app', telecharger: '⬇️ Ouvrir avec… (copie)', drive: '☁️ Google Drive' };
+function fichierPartageable(f) { try { return !!(navigator.canShare && navigator.canShare({ files: [f] })); } catch (_) { return false; } }
 async function ouvrirAilleurs(el) {
   const nom = el.nom || el.fichier.replace(/^fichiers\//, '');
   if (!stockage || !stockage.drive) {
-    // PC (dossier local) : une page web ne peut pas lancer Word sur un fichier du disque.
     message(`Pour modifier « ${nom} » : ouvre-le depuis ton dossier SecondBrain › fichiers (Explorateur Windows). Tes modifications seront reprises ici automatiquement.`, 9000);
     return;
   }
+  message(`Préparation de « ${nom} »…`, 0);
+  let blob = null;
+  try { blob = await stockage.lireBlob(el.fichier); } catch (_) {}
+  message('', 1);
+  const fichier = blob ? new File([blob], nom, { type: blob.type || typeMime(nom) }) : null;
+  const partage = fichier && fichierPartageable(fichier);
+  let pref = null; try { pref = localStorage.getItem('sb_ouverture'); } catch (_) {}
+  const d = $('#choix');
+  d.innerHTML = `<div class="carte"><h2>Ouvrir « ${echapper(nom)} »</h2>
+    <div class="boutons">
+      ${partage ? `<button data-m="partage">📤 Choisir une app<small>La liste des apps d'Android (tu peux épingler ta préférée en haut)</small></button>` : ''}
+      ${fichier ? `<button data-m="telecharger">⬇️ Ouvrir avec…<small>Copie sur la tablette ; Android te demande l'app (« Toujours » pour ne plus choisir)${partage ? '' : '. Pour Word/Excel, c\'est la façon de choisir l\'app.'}</small></button>` : ''}
+      <button data-m="drive">☁️ Ouvrir dans Google Drive<small>Modifie le fichier d'origine sur place (Docs, Sheets, Slides, annotation PDF, ou ⋮ → Ouvrir avec)</small></button>
+      <label class="toujours"><input type="checkbox" id="cToujours"> Toujours faire ce choix</label>
+      <button data-m="" class="second">Annuler</button>
+    </div>
+    <p class="aide">Quand tu as fini dans l'autre app : <b>Partager → Second brain</b>. L'app te propose alors de remplacer ce fichier par la version modifiée.</p></div>`;
+  d.style.display = 'flex';
+  const fin = () => { d.style.display = 'none'; };
+  d.querySelectorAll('button').forEach(b => b.onclick = async () => {
+    const m = b.dataset.m; fin(); if (!m) return;
+    if ($('#cToujours') && $('#cToujours').checked) try { localStorage.setItem('sb_ouverture', m); } catch (_) {}
+    await lancerOuverture(m, el, fichier);
+  });
+  // Choix mémorisé : on le lance directement (le toucher précédent compte comme geste si le fichier était déjà là).
+  if (pref && (pref !== 'partage' || partage) && (pref === 'drive' || fichier)) {
+    try { await lancerOuverture(pref, el, fichier, true); fin(); } catch (_) { /* il faut un nouveau toucher : la fenêtre de choix reste */ }
+  }
+}
+async function lancerOuverture(m, el, fichier, direct) {
+  attenteRetourEditeur = true;
+  if (m === 'partage') { try { await navigator.share({ files: [fichier], title: fichier.name }); } catch (err) { if (direct && err.name === 'NotAllowedError') throw err; } return; }
+  if (m === 'telecharger') {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(fichier); a.download = fichier.name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    message('⬇️ Copie téléchargée : touche « Ouvrir » dans la notification pour choisir l\'app.', 7000); return;
+  }
   let id = null;
   try { id = await stockage.idFichier(el.fichier); } catch (err) { if (err.reconnexion) { message('🔑 Reconnecte-toi à Google (touche l\'état en bas) puis réessaie.', 6000); return; } }
-  if (!id) { message(`⚠ « ${nom} » est introuvable dans Google Drive (pas encore envoyé ?).`, 6000); return; }
+  if (!id) { message('⚠ Fichier introuvable dans Google Drive (pas encore envoyé ?).', 6000); return; }
   const web = `https://drive.google.com/file/d/${id}/view`;
-  attenteRetourEditeur = true;
   if (ANDROID_PROBABLE) location.href = `intent://drive.google.com/file/d/${id}/view#Intent;scheme=https;package=com.google.android.apps.docs;S.browser_fallback_url=${encodeURIComponent(web)};end`;
   else window.open(web, '_blank');
+}
+const typeMime = nom => ({ pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', doc: 'application/msword',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  txt: 'text/plain', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' })[extension(nom)] || 'application/octet-stream';
+
+// ---------- Fichiers reçus d'une autre app (Partager → Second brain) ----------
+const baseNom = n => n.replace(/^\d{4}-\d{2}-\d{2}_/, '').replace(/\.[a-z0-9]{1,6}$/i, '').replace(/\s*\(\d+\)$/, '').replace(/[\s_-]*(copie|copy|modifi[ée]+|edited|annot[ée]+)\s*\d*$/i, '').trim().toLowerCase();
+async function traiterPartages() {
+  if (!('caches' in window) || !stockage || lectureSeule) return;
+  const c = await caches.open('secondbrain-partages'), cles = await c.keys();
+  if (!cles.length) return;
+  history.replaceState(null, '', URL_APP + (params.has('appareil') ? '?appareil=' + params.get('appareil') : ''));
+  for (const cle of cles) {
+    const r = await c.match(cle); await c.delete(cle);
+    if (!r) continue;
+    const nom = decodeURIComponent(r.headers.get('X-Nom') || 'fichier'), blob = await r.blob();
+    const f = new File([blob], nom, { type: blob.type });
+    await proposerRemplacement(f);
+  }
+}
+function proposerRemplacement(f) {
+  return new Promise(res => {
+    const b = baseNom(f.name), ext = extension(f.name);
+    const vus = new Set(), cands = [];
+    for (const el of elements) {
+      if (!el.fichier || vus.has(el.fichier) || !['document', 'image', 'pdf'].includes(el.type)) continue;
+      vus.add(el.fichier);
+      const bn = baseNom(el.nom || el.fichier), score = (bn === b ? 3 : bn.includes(b) || b.includes(bn) ? 2 : 0) + (extension(el.fichier) === ext ? 1 : 0);
+      if (score >= 2) cands.push({ el, score });
+    }
+    cands.sort((a, z) => z.score - a.score);
+    const d = $('#choix');
+    d.innerHTML = `<div class="carte"><h2>Fichier reçu : « ${echapper(f.name)} »</h2>
+      <p class="aide">${cands.length ? 'Remplacer le fichier d\'origine par cette version ?' : 'Aucun fichier du même nom sur le tableau.'}</p>
+      <div class="boutons">
+        ${cands.slice(0, 3).map((c, i) => `<button data-i="${i}">🔁 Remplacer « ${echapper(c.el.nom || c.el.fichier)} »<small>Le tableau garde la carte et ses annotations ; le contenu est mis à jour</small></button>`).join('')}
+        <button data-i="nouveau">➕ Ajouter comme nouveau fichier</button>
+        <button data-i="" class="second">Ignorer</button>
+      </div></div>`;
+    d.style.display = 'flex';
+    d.querySelectorAll('button').forEach(bt => bt.onclick = async () => {
+      d.style.display = 'none';
+      const i = bt.dataset.i;
+      if (i === 'nouveau') await importerFichiers([f], W / 2, H / 2);
+      else if (i !== '') {
+        const el = cands[+i].el;
+        message(`Remplacement de « ${el.nom || el.fichier} »…`, 0);
+        try {
+          await stockage.ecrire(el.fichier, f);
+          await invaliderFichier(el.fichier, true);
+          if (datesFichiers) datesFichiers.set(el.fichier, Date.now() + 60000);
+          message(`✓ « ${el.nom || el.fichier} » remplacé par la version modifiée.`, 5000);
+        } catch (err) { message('⚠ Remplacement impossible : ' + err.message, 7000); }
+        sceneSale = true; demanderRendu();
+      }
+      res();
+    });
+  });
 }
 
 // ---------- Fichiers modifiés ailleurs : on recharge ----------
@@ -3067,13 +3170,14 @@ async function verifierFichiersModifies() {
   } catch (_) { /* hors ligne : on réessaiera */ }
   finally { verifFichiersEnCours = false; }
 }
-async function invaliderFichier(chemin) {
-  if (bd) { const t = bd.transaction('kv', 'readwrite'); t.objectStore('kv').delete('blob:' + chemin); t.objectStore('kv').delete('textePdf1:' + chemin); }
+async function invaliderFichier(chemin, garderBlob) {
+  if (bd && !garderBlob) { const t = bd.transaction('kv', 'readwrite'); t.objectStore('kv').delete('blob:' + chemin); t.objectStore('kv').delete('textePdf1:' + chemin); }
   cacheImages.delete(chemin); cachePdf.delete(chemin); textesPdf.delete(chemin);
   for (const cle of [...cachePages.keys()]) if (cle.startsWith(chemin + '#')) cachePages.delete(cle);
   const docs = elements.filter(e => e.fichier === chemin);
   const nom = docs[0] ? (docs[0].nom || chemin) : chemin.replace(/^fichiers\//, '');
-  message(`🔄 « ${nom} » a été modifié : mis à jour.`, 4000);
+  if (!garderBlob) message(`🔄 « ${nom} » a été modifié : mis à jour.`, 4000);
+  else if (bd) { const t = bd.transaction('kv', 'readwrite'); t.objectStore('kv').delete('textePdf1:' + chemin); }
   if (vis && vis.fichier === chemin) { const v = vis; ouvrirVisionneuse({ fichier: v.fichier, nom: $('#visTitre').textContent, page: 1, pdf: v.pdf }); }
   // Nombre de pages d'un PDF qui a changé : on met la carte à jour.
   if (!lectureSeule && docs.some(estDocPdf)) {
@@ -3230,7 +3334,7 @@ async function ouvrirStockage(st, nomAffiche, siErreur) {
     await verifierAutres();
     if ((change || !texteFichier) && !lectureSeule) { sale = true; sauvegarderMaintenant(); }
     ecrireMiroir();
-    if (st.drive) synchroniser();
+    if (st.drive) { synchroniser(); setTimeout(() => traiterPartages().catch(err => console.warn(err)), 300); }
     majEtat(); majBoutons(); sceneSale = true; demanderRendu();
   } catch (err) {
     console.error(err);
