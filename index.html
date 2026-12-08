@@ -445,6 +445,7 @@ function appliquer(op, inverse) {
   const t = maintenant();
   for (const el of r) { retirer(el.id); supprimes.set(el.id, t); }
   for (const el of a) { el.t = t; supprimes.delete(el.id); inserer(el); }
+  diffuserFenetres(r, a, t);
 }
 function executer(op) { if (lectureSeule) return; if (!op.retirer.length && !op.ajouter.length) return; ficheCorbeille(op); appliquer(op, false); enregistrer(op); }
 // Quand une opération retire le dernier élément qui utilise un fichier, on ajoute une fiche « fichierSupprime »
@@ -3711,6 +3712,45 @@ function fusionner(d) {
   return change;
 }
 
+/* ------------------- Plusieurs fenêtres sur le même appareil -------------------
+   Les fenêtres (ou onglets) ouvertes sur le même appareil se parlent par un BroadcastChannel : chaque
+   changement (appliquer) est envoyé tout de suite aux autres, qui le fusionnent (même règle que entre
+   appareils : le plus grand t gagne). Une seule fenêtre — celle qui tient le verrou Web Locks — écrit le
+   fichier du tableau ; si elle se ferme, une autre prend le verrou et enregistre. */
+const ID_FENETRE = Math.random().toString(36).slice(2) + Date.now().toString(36);
+let canalFenetres = null, ecrivain = true;
+function versMessage(el) { return JSON.parse(JSON.stringify(el, remplaceur)); }
+function diffuserFenetres(r, a, t) {
+  if (!canalFenetres) return;
+  try { canalFenetres.postMessage({ type: 'op', de: ID_FENETRE, idTableau, elements: a.map(versMessage), supprimes: Object.fromEntries(r.map(el => [el.id, t])) }); }
+  catch (err) { console.warn('Envoi aux autres fenêtres impossible', err); }
+}
+function demarrerFenetres() {
+  if (canalFenetres || !stockage) return;
+  const nom = 'secondbrain:' + (stockage.appareil || 'pc');
+  try { canalFenetres = new BroadcastChannel(nom); } catch (_) { return; }   // navigateur sans BroadcastChannel : comme avant
+  canalFenetres.onmessage = ev => {
+    const m = ev.data; if (!m || m.de === ID_FENETRE || m.idTableau !== idTableau) return;
+    if (m.type === 'op' || m.type === 'etat' || m.type === 'bonjour') {
+      let d = m; if (m.json) { try { d = JSON.parse(m.json); } catch (_) { return; } }
+      const change = fusionner({ elements: d.elements, supprimes: d.supprimes });
+      if (change && ecrivain && !lectureSeule) planifierSauvegarde();
+    }
+    // Une fenêtre qui s'ouvre envoie son état ; l'écrivain répond avec le sien (changements pas encore enregistrés compris).
+    if (m.type === 'bonjour' && ecrivain) canalFenetres.postMessage({ type: 'etat', de: ID_FENETRE, idTableau, json: serialiser() });
+  };
+  const dire = () => canalFenetres.postMessage({ type: 'bonjour', de: ID_FENETRE, idTableau, json: serialiser() });
+  if (navigator.locks && navigator.locks.request) {
+    ecrivain = false;
+    const devenirEcrivain = () => { ecrivain = true; sale = true; majEtat(); planifierSauvegarde(); return new Promise(() => {}); };   // garde le verrou jusqu'à la fermeture
+    navigator.locks.request(nom, { ifAvailable: true }, verrou => {
+      if (verrou) return devenirEcrivain();
+      majEtat(); dire();
+      navigator.locks.request(nom, () => devenirEcrivain());   // attend que l'écrivain se ferme
+    }).catch(err => { console.warn('Verrou impossible', err); ecrivain = true; majEtat(); });
+  } else dire();
+}
+
 /* ----------------------------- Sauvegarde ----------------------------- */
 let stockage = null;
 let minuterie = null, sale = false, enCours = false, encore = false, erreurSauvegarde = null;
@@ -3725,6 +3765,7 @@ function planifierCamera() {
 async function sauvegarderMaintenant() {
   clearTimeout(minuterie);
   if (!stockage || lectureSeule) { sale = false; return; }
+  if (!ecrivain) { sale = false; majEtat(); return; }   // une autre fenêtre de cet appareil écrit le fichier
   if (enCours) { encore = true; return; }
   if (!sale) return;
   enCours = true; sale = false; majEtat();
@@ -3784,6 +3825,7 @@ function majEtat() {
   if (sy && sy.reconnexion) { el.textContent = '🔑 Reconnecter Google' + (sy.attente ? ` (${sy.attente} en attente)` : ''); el.title = 'La connexion Google a expiré (elle dure une heure). Tes changements sont gardés sur l\'appareil : touche ici pour te reconnecter et les envoyer.'; }
   else if (sy && sy.attente) { el.textContent = `☁️ Hors ligne · ${sy.attente} en attente`; el.title = 'Tes changements sont gardés sur l\'appareil et seront envoyés dans Google Drive au retour du réseau.'; }
   else if (sy && lectureSeule) { el.textContent = sy.horsLigne ? '☁️ Hors ligne (copie locale)' : '👁 Lecture seule'; el.title = 'Sur ce téléphone, on consulte le tableau sans le modifier.'; }
+  else if (!ecrivain && !erreurSauvegarde) { el.textContent = '🪟 Synchronisé avec l\'autre fenêtre'; el.title = 'Une autre fenêtre de l\'app est ouverte sur cet appareil : les changements passent de l\'une à l\'autre tout de suite, et c\'est elle qui enregistre le fichier.'; }
   else if (erreurSauvegarde) { el.textContent = '⚠ Erreur de sauvegarde — cliquer pour réessayer'; el.title = String(erreurSauvegarde); }
   else if (sale || enCours) { el.textContent = 'Sauvegarde…'; el.title = 'Enregistrement en cours'; }
   else { el.textContent = '✓ Sauvegardé'; el.title = 'Tout est enregistré dans ' + (stockage ? fichierPropre() : 'tableau.json') + ' (Ctrl+S pour forcer)'; }
@@ -5034,6 +5076,7 @@ async function ouvrirStockage(st, nomAffiche, siErreur) {
     if (texteFichier && !lectureSeule) await creerSauvegardeHorodatee(texteFichier); // copie de l'état au début de la séance
     $('#accueil').style.display = 'none';
     $('#nomDossier').textContent = nomAffiche;
+    demarrerFenetres();
     // 3) Fusion des fichiers des autres appareils.
     await verifierAutres();
     if ((change || !texteFichier) && !lectureSeule) { sale = true; sauvegarderMaintenant(); }
