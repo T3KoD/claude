@@ -3060,16 +3060,19 @@ async function ouvrirAilleurs(el, avecLire) {
   let dernier = null; try { dernier = localStorage.getItem('sb_ouverture'); } catch (_) {}
   const options = [];
   if (avecLire) options.push(['lire', '👁 Lire ici', 'Dans la visionneuse de Second brain']);
-  if (partage) options.push(['partage', '📤 Choisir une app', 'La liste des apps d\'Android (tu peux épingler ta préférée en haut)']);
-  if (fichier) options.push(['telecharger', '⬇️ Ouvrir avec…', 'Copie sur la tablette ; Android te demande l\'app (« Toujours » pour ne plus choisir)' + (partage ? '' : '. Pour Word/Excel, c\'est la façon de choisir l\'app.')]);
-  options.push(['drive', '☁️ Ouvrir dans Google Drive', 'Modifie le fichier d\'origine sur place (Docs, Sheets, Slides, annotation PDF, ou ⋮ → Ouvrir avec)']);
+  if (partage) options.push(['partage', '📤 Envoyer une copie à une app', 'Copie : pour la remettre ici, Partager → Second brain']);
+  if (fichier) options.push(['telecharger', '⬇️ Télécharger une copie', 'Copie : pour la remettre ici, Partager → Second brain']);
+  // Via Google Drive, l'app choisie (Xodo…) enregistre dans le fichier d'origine : remplacement automatique ici.
+  options.splice(avecLire ? 1 : 0, 0, ['drive', '✏️ Modifier (se met à jour tout seul)', estDocPdf(el) || /pdf$/i.test(nom)
+    ? 'S\'ouvre dans Google Drive → « Modifier » ou ⋮ → « Ouvrir avec » → Xodo (« Toujours »). Xodo enregistre dans l\'original, et Second brain se met à jour seul.'
+    : 'S\'ouvre dans Google Drive → « Modifier » (Docs/Sheets/Slides gardent le format Word/Excel/PowerPoint). Se met à jour seul ici.']);
   options.sort((a, b) => (b[0] === dernier) - (a[0] === dernier));   // le dernier choix en premier
   d.innerHTML = `<div class="carte"><h2>Ouvrir « ${echapper(nom)} »</h2>
     <div class="boutons">
       ${options.map(([m, t, aide]) => `<button data-m="${m}"${m === dernier ? ' class="prefere"' : ''}>${t}<small>${aide}</small></button>`).join('')}
       <button data-m="" class="second">Annuler</button>
     </div>
-    <p class="aide">Quand tu as fini dans l'autre app : <b>Partager → Second brain</b>. L'app te propose alors de remplacer ce fichier par la version modifiée.</p></div>`;
+    </div>`;
   d.querySelectorAll('button').forEach(b => b.onclick = async () => {
     const m = b.dataset.m; d.style.display = 'none'; if (!m) return;
     try { localStorage.setItem('sb_ouverture', m); } catch (_) {}
@@ -3194,7 +3197,7 @@ async function invaliderFichier(chemin, garderBlob) {
   }
 }
 setInterval(verifierFichiersModifies, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { verifierFichiersModifies(); if (attenteRetourEditeur) { attenteRetourEditeur = false; setTimeout(verifierFichiersModifies, 5000); } } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { verifierFichiersModifies(); if (attenteRetourEditeur) { attenteRetourEditeur = false; for (const t of [3000, 8000, 15000, 30000, 60000]) setTimeout(verifierFichiersModifies, t); } } });
 window.addEventListener('focus', () => verifierFichiersModifies());
 
 // ---------- Stylet seul / doigts ----------
