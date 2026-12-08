@@ -3770,10 +3770,10 @@ async function sauvegarderMaintenant() {
   if (!sale) return;
   enCours = true; sale = false; majEtat();
   const texte = serialiser();
+  ecrireMiroir(texte);        // copie sur l'appareil d'abord : rien ne se perd si le réseau traîne ou si l'app est fermée
   try {
     datesVues.set(fichierPropre(), await stockage.ecrire(fichierPropre(), texte));
     erreurSauvegarde = null;
-    ecrireMiroir();
     if (Date.now() - derniereHorodatee > INTERVALLE_SAUVEGARDE_HORODATEE) await creerSauvegardeHorodatee(texte);
   } catch (err) {
     console.error('Erreur de sauvegarde', err);
@@ -3909,9 +3909,12 @@ const reconnexion = () => Object.assign(new ErreurDrive('Connexion Google expir�
 let jetonDrive = null;
 async function apiDrive(url, opts = {}) {
   if (!jetonDrive || jetonDrive.expire < Date.now() + 30000) { jetonDrive = lireJeton(); if (!jetonDrive) throw reconnexion(); }
+  // Réseau faible ou sans Internet : une requête peut rester bloquée très longtemps. Passé le délai, on fait comme hors ligne.
+  const gros = opts.body && opts.body.size > 1e6, ctl = new AbortController(), delai = setTimeout(() => ctl.abort(), gros ? 180000 : 30000);
   let r;
-  try { r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), Authorization: 'Bearer ' + jetonDrive.jeton } }); }
+  try { r = await fetch(url, { ...opts, signal: ctl.signal, headers: { ...(opts.headers || {}), Authorization: 'Bearer ' + jetonDrive.jeton } }); }
   catch (_) { throw horsLigne(); }
+  finally { clearTimeout(delai); }
   if (r.status === 401) { jetonDrive = null; try { localStorage.removeItem('sb_jeton'); } catch (_) {} throw reconnexion(); }
   if (!r.ok) {
     let msg = 'Erreur Google Drive ' + r.status;
@@ -3981,6 +3984,11 @@ function stockageDrive(racineId, nomDossier) {
     nom: nomDossier, appareil: APPAREIL, drive: true,
     async init() { if (bd) attente = (await bdLire('attente').catch(() => null)) || []; },
     etatSync: () => ({ ...etat, attente: attente.length }),
+    async enAttente(filtre) {     // [{chemin, contenu}] des fichiers pas encore envoyés (ex. tableau fait hors ligne)
+      const res = [];
+      for (const chemin of attente) if (!filtre || filtre.test(chemin)) { const c = bd ? await bdLire('attente:' + chemin).catch(() => null) : null; if (c != null) res.push({ chemin, contenu: c }); }
+      return res;
+    },
     async lire(chemin) {
       const id = await trouver(chemin).catch(e => { throw noter(e); }); if (!id) return null;
       const meta = await (await apiDrive(`${API_DRIVE}/files/${id}?fields=modifiedTime`).catch(e => { throw noter(e); })).json();
@@ -4067,9 +4075,9 @@ async function infoCompte() {
   try { const r = await (await apiDrive(`${API_DRIVE}/about?fields=user(emailAddress)`)).json(); if (r.user) localStorage.setItem('sb_compte', r.user.emailAddress); } catch (_) {}
 }
 // Copie locale du tableau (pour ouvrir l'app sans réseau).
-function ecrireMiroir() {
+function ecrireMiroir(texte) {
   if (!MODE_DRIVE || !bd || !idTableau) return;
-  try { bdEcrire('miroir', { idTableau, json: serialiser() }).catch(() => {}); } catch (_) {}
+  try { bdEcrire('miroir', { idTableau, json: texte || serialiser() }).catch(() => {}); } catch (_) {}
 }
 // Envoie régulièrement ce qui attend.
 async function synchroniser() {
@@ -4097,11 +4105,18 @@ async function demarrageDrive() {
   if (!jetonDrive) {
     // Jeton expiré : si on s'est déjà connecté, on tente une reconnexion automatique sans écran.
     let deja = null; try { deja = localStorage.getItem('sb_compte'); } catch (_) {}
-    if (deja && navigator.onLine !== false) { accueil('<h1>Second brain</h1><p>Reconnexion à Google Drive…</p>'); seConnecterGoogle(true); return; }
+    if (deja && navigator.onLine !== false && await googleJoignable()) { accueil('<h1>Second brain</h1><p>Reconnexion à Google Drive…</p>'); seConnecterGoogle(true); return; }
+    if (deja) { await ouvrirDrive(null); return; }      // pas d'Internet (même si le wifi est connecté) : copie locale
     if (navigator.onLine === false) { await ouvrirDrive(null); return; }   // hors ligne : copie locale
     ecranGoogle(); return;
   }
   await ouvrirDrive(jetonDrive);
+}
+// Internet répond-il vraiment ? (navigator.onLine dit souvent « oui » sur un wifi sans Internet)
+async function googleJoignable() {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 5000);
+  try { await fetch(`${API_DRIVE}/about?fields=kind`, { signal: ctl.signal, cache: 'no-store' }); return true; }   // 401 attendu : il suffit que ça réponde
+  catch (_) { return false; } finally { clearTimeout(t); }
 }
 function ecranGoogle(msg) {
   accueil(`<h1>Second brain</h1>
@@ -5079,8 +5094,10 @@ async function ouvrirDossier(h) {
 async function ouvrirStockage(st, nomAffiche, siErreur) {
   try {
     let horsReseau = false;
+    // (Drive : sans réseau, ou connexion Google expirée sans pouvoir se reconnecter → on ouvre la copie de l'appareil)
+    const sansDrive = err => st.drive && (err.horsLigne || err.reconnexion);
     try { await st.creerDossier('fichiers'); await st.creerDossier('sauvegardes'); }
-    catch (err) { if (!(st.drive && err.horsLigne)) throw err; horsReseau = true; }
+    catch (err) { if (!sansDrive(err)) throw err; horsReseau = true; }
     const nomPropre = st.appareil === 'pc' ? 'tableau.json' : `tableau-${st.appareil}.json`;
     // 1) Mon propre fichier ; s'il n'existe pas, je pars du fichier d'un autre appareil.
     let donnees = null, texteFichier = null;
@@ -5088,12 +5105,12 @@ async function ouvrirStockage(st, nomAffiche, siErreur) {
     let fichiers = [];
     if (!horsReseau) {
       try { fichiers = (await st.lister('', RE_TABLEAUX)).sort((a, b) => ordre(a.nom) - ordre(b.nom)); }
-      catch (err) { if (!(st.drive && err.horsLigne)) throw err; horsReseau = true; }
+      catch (err) { if (!sansDrive(err)) throw err; horsReseau = true; }
     }
     if (lectureSeule) fichiers = fichiers.filter(f => f.nom !== nomPropre);
     for (const nom of [...new Set([...(lectureSeule ? [] : [nomPropre]), ...fichiers.map(f => f.nom)])]) {
       if (horsReseau) break;
-      let r; try { r = await st.lire(nom); } catch (err) { if (!(st.drive && err.horsLigne)) throw err; horsReseau = true; break; }
+      let r; try { r = await st.lire(nom); } catch (err) { if (!sansDrive(err)) throw err; horsReseau = true; break; }
       if (!r) continue;
       try { donnees = JSON.parse(r.texte); texteFichier = nom === nomPropre ? r.texte : null; break; }
       catch (err) {
@@ -5115,6 +5132,14 @@ async function ouvrirStockage(st, nomAffiche, siErreur) {
     const brouillon = bd ? await bdLire('brouillon').catch(() => null) : null;
     let change = false;
     if (brouillon && brouillon.idTableau === idTableau) { try { change = fusionner(JSON.parse(brouillon.json)); } catch (_) {} }
+    // En ligne : le fichier lu dans Drive peut être plus vieux que ce que cet appareil a fait hors ligne
+    // (encore en file d'attente, et gardé dans la copie locale « miroir »). On fusionne les deux.
+    if (st.drive && !horsReseau && !lectureSeule) {
+      const locaux = [];
+      try { const m = bd ? await bdLire('miroir').catch(() => null) : null; if (m && m.idTableau === idTableau) locaux.push(m.json); } catch (_) {}
+      try { for (const a of await st.enAttente(RE_TABLEAUX)) locaux.push(typeof a.contenu === 'string' ? a.contenu : await a.contenu.text()); } catch (_) {}
+      for (const j of locaux) { try { const d = JSON.parse(j); if (!d.idTableau || d.idTableau === idTableau) change = fusionner(d) || change; } catch (_) {} }
+    }
     pileAnnuler = []; pileRetablir = [];
     const camBD = bd ? await bdLire('camera').catch(() => null) : null;
     if (camBD && camBD.idTableau === idTableau && camBD.z > 0) cam = { x: camBD.x, y: camBD.y, z: borne(camBD.z, ZOOM_MIN, ZOOM_MAX) };
