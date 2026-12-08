@@ -416,6 +416,52 @@ function dessinerScene(c) {
 }
 
 const facteurPression = p => 0.3 + 1.4 * p;
+/* Trait vu de très près. Dessiner tout le trait avec une épaisseur de millions de pixels gèle le
+   navigateur ; on ne dessine donc que les morceaux qui touchent l'écran, et quand l'épaisseur
+   dépasse de loin l'écran, on remplit directement la partie de l'écran couverte par le trait. */
+function dessinerTraitGeant(c, el, bx, by, k, lw, diag) {
+  const pts = el.points, st = el.pression ? 3 : 2, n = pts.length / st;
+  const X = i => bx + pts[i * st] * k, Y = i => by + pts[i * st + 1] * k;
+  const R = i => (el.pression ? Math.max(lw * facteurPression(pts[i * st + 2]), 0.5) : lw) / 2;
+  // Point du trait le plus proche du centre de l'écran (distance au tracé, segment par segment).
+  const cx = W / 2, cy = H / 2;
+  let dMin = Infinity, px = 0, py = 0, rP = R(0);
+  for (let i = 0; i < Math.max(1, n - 1); i++) {
+    const ax = X(i), ay = Y(i), j = Math.min(i + 1, n - 1), ex = X(j) - ax, ey = Y(j) - ay;
+    const l2 = ex * ex + ey * ey, t = l2 > 0 ? borne(((cx - ax) * ex + (cy - ay) * ey) / l2, 0, 1) : 0;
+    const qx = ax + t * ex, qy = ay + t * ey, d = Math.hypot(cx - qx, cy - qy);
+    if (d < dMin) { dMin = d; px = qx; py = qy; rP = R(i) * (1 - t) + R(j) * t; }
+  }
+  if (rP > 500 * diag) {
+    // Épaisseur énorme : le bord du trait est pratiquement une droite à l'échelle de l'écran.
+    if (dMin <= rP - diag) { c.fillRect(0, 0, W, H); return; }       // l'écran est entièrement dans le trait
+    if (dMin >= rP + diag) return;                                   // le trait est hors de l'écran
+    const ux = (cx - px) / (dMin || 1), uy = (cy - py) / (dMin || 1);
+    // Demi-plan {X : (X − P)·u ≤ r}, découpé par le rectangle de l'écran.
+    const f = (x, y) => (x - px) * ux + (y - py) * uy - rP;
+    const coins = [[0, 0], [W, 0], [W, H], [0, H]], poly = [];
+    for (let a = 0; a < 4; a++) {
+      const [x1, y1] = coins[a], [x2, y2] = coins[(a + 1) % 4], f1 = f(x1, y1), f2 = f(x2, y2);
+      if (f1 <= 0) poly.push([x1, y1]);
+      if ((f1 <= 0) !== (f2 <= 0)) { const t = f1 / (f1 - f2); poly.push([x1 + t * (x2 - x1), y1 + t * (y2 - y1)]); }
+    }
+    if (poly.length < 3) return;
+    c.beginPath(); c.moveTo(poly[0][0], poly[0][1]); for (let a = 1; a < poly.length; a++) c.lineTo(poly[a][0], poly[a][1]); c.closePath(); c.fill();
+    return;
+  }
+  // Sinon : seulement les morceaux (courbes entre milieux de segments) qui touchent l'écran.
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  if (n === 1) { const r = R(0); if (X(0) + r > 0 && X(0) - r < W && Y(0) + r > 0 && Y(0) - r < H) { c.beginPath(); c.arc(X(0), Y(0), r, 0, Math.PI * 2); c.fill(); } return; }
+  for (let j = 0; j < n; j++) {
+    const x = X(j), y = Y(j);
+    const sx = j === 0 ? x : (X(j - 1) + x) / 2, sy = j === 0 ? y : (Y(j - 1) + y) / 2;
+    const ex = j === n - 1 ? x : (x + X(j + 1)) / 2, ey = j === n - 1 ? y : (y + Y(j + 1)) / 2;
+    const r = R(j) + 2;
+    if (Math.max(sx, x, ex) + r < 0 || Math.min(sx, x, ex) - r > W || Math.max(sy, y, ey) + r < 0 || Math.min(sy, y, ey) - r > H) continue;
+    c.lineWidth = 2 * R(j);
+    c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(x, y, ex, ey); c.stroke();
+  }
+}
 function dessinerTrait(c, el, dx, dy) {
   const z = cam.z, k = el.echelle * z;
   const bx = ((el.x - cam.x) + dx) * z + W / 2, by = ((el.y - cam.y) + dy) * z + H / 2;
@@ -433,6 +479,9 @@ function dessinerTrait(c, el, dx, dy) {
     const f = el.pression ? facteurPression(pts[2]) : 1;
     c.beginPath(); c.arc(bx + pts[0] * k, by + pts[1] * k, lw * f / 2, 0, Math.PI * 2); c.fill(); return;
   }
+  // Très grand à l'écran (zoom profond près d'un trait) : on ne dessine que ce qui est visible.
+  const diag = Math.hypot(W, H);
+  if (tEcran > 2 * diag || lw > diag) { dessinerTraitGeant(c, el, bx, by, k, lw, diag); return; }
   // Niveau de détail : on saute des points quand le trait est petit à l'écran
   let pas = 1;
   if (tEcran < 300 && n > 8) pas = Math.max(1, Math.floor(n / Math.max(6, tEcran / 2)));
