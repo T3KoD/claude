@@ -191,6 +191,10 @@ html.verrou #scene{cursor:not-allowed}
 #visOutils button.taille span{display:block;border-radius:50%;background:var(--texte2)}
 #visOutils button:disabled{opacity:.35}
 .visPage canvas.visAnnot{position:absolute;inset:0;width:100%;height:100%}
+.visLiens{position:absolute;inset:0;pointer-events:none;z-index:2}
+.visLiens a{position:absolute;pointer-events:auto;cursor:pointer;border-radius:2px}
+.visLiens a:hover,.visLiens a:focus-visible{background:rgba(25,113,194,.15);outline:1px solid rgba(25,113,194,.5)}
+#visionneuse.liensInactifs .visLiens a{pointer-events:none}
 #visionneuse.annoter #visCorps{touch-action:none}
 #visionneuse.annoter .visPage{cursor:crosshair}
 .visTexteEdit{position:absolute;z-index:2;margin:0;padding:0 1px;border:1.5px dashed #1971c2;border-radius:3px;background:rgba(255,255,255,.55);outline:none;resize:none;overflow:hidden;white-space:pre;font-family:"Segoe UI",system-ui,sans-serif;box-sizing:content-box;touch-action:auto}
@@ -4190,12 +4194,64 @@ async function rendrePageVisMaintenant(v, i) {
     const vp = page.getViewport({ scale: echelle });
     const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
     await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    await preparerLiensVis(v, i, page);
     try { page.cleanup(); } catch (_) {}
     if (v !== vis || v.rendus.get(i) !== r) { liberer(c); return; }
     const b = v.boites[i - 1], ancien = b.querySelector('canvas:not(.visAnnot)');
     if (ancien) { ancien.replaceWith(c); liberer(ancien); } else b.insertBefore(c, b.firstChild);
+    afficherLiensVis(v, i);
     peindrePageVis(i);
   } catch (err) { console.warn('Page', i, err); v.rendus.delete(i); }
+}
+// ---------- Liens cliquables du PDF (annotations « Link » de pdf.js) ----------
+// Lien web : ouvert dans un nouvel onglet / le navigateur. Lien interne (table des matières, renvois) : on défile
+// jusqu'à la page (et la hauteur) visée. Actifs avec les outils Lire et Sélection.
+async function preparerLiensVis(v, i, page) {
+  v.liens = v.liens || {};
+  if (v.liens[i]) return;
+  try {
+    const vp = page.getViewport({ scale: 1 }), l = [];
+    for (const a of await page.getAnnotations({ intent: 'display' })) {
+      if (a.subtype !== 'Link' || !a.rect) continue;
+      const url = a.url || a.unsafeUrl || null, dest = a.dest || null;
+      if (!url && !dest) continue;
+      const [x1, y1, x2, y2] = vp.convertToViewportRectangle(a.rect);
+      l.push({ x: Math.min(x1, x2) / vp.width, y: Math.min(y1, y2) / vp.height, w: Math.abs(x2 - x1) / vp.width, h: Math.abs(y2 - y1) / vp.height, url, dest });
+    }
+    v.liens[i] = l;
+  } catch (err) { console.warn('Liens page', i, err); v.liens[i] = []; }
+}
+function afficherLiensVis(v, i) {
+  const b = v.boites[i - 1], l = v.liens && v.liens[i];
+  let couche = b.querySelector('.visLiens');
+  if (!l || !l.length) { if (couche) couche.remove(); return; }
+  if (couche) return;
+  couche = document.createElement('div'); couche.className = 'visLiens';
+  l.forEach((k, j) => {
+    const a = document.createElement('a');
+    a.style.left = k.x * 100 + '%'; a.style.top = k.y * 100 + '%'; a.style.width = k.w * 100 + '%'; a.style.height = k.h * 100 + '%';
+    if (k.url) { a.href = k.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.title = k.url; }
+    else { a.href = '#'; a.title = 'Aller à l\'endroit indiqué dans le document'; a.addEventListener('click', ev => { ev.preventDefault(); allerDestVis(v, k.dest); }); }
+    a.addEventListener('pointerdown', ev => ev.stopPropagation());   // pas de geste d'annotation sur un lien
+    couche.appendChild(a);
+  });
+  b.appendChild(couche);
+}
+async function allerDestVis(v, dest) {
+  try {
+    if (typeof dest === 'string') dest = await v.doc.getDestination(dest);
+    if (!Array.isArray(dest) || !dest.length) return;
+    const ref = dest[0], n = typeof ref === 'number' ? ref + 1 : (await v.doc.getPageIndex(ref)) + 1;
+    if (v !== vis || !(n >= 1 && n <= v.n)) return;
+    const b = v.boites[n - 1], corps = $('#visCorps');
+    let haut = 0;   // destination « XYZ gauche haut » : on vise la hauteur indiquée
+    if (dest[1] && dest[1].name === 'XYZ' && typeof dest[3] === 'number') {
+      const page = await v.doc.getPage(n), vp = page.getViewport({ scale: 1 }), [, y] = vp.convertToViewportPoint(dest[2] || 0, dest[3]);
+      haut = borne(y / vp.height, 0, 1) * b.clientHeight;
+    }
+    corps.scrollTop += b.getBoundingClientRect().top - corps.getBoundingClientRect().top + haut - 48;
+    majNumeroVis();
+  } catch (err) { console.warn('Lien interne', err); message('Ce lien du document n\'a pas pu être suivi.'); }
 }
 function majNumeroVis() {
   if (!vis || !vis.boites) return;
@@ -4344,6 +4400,7 @@ function choisirOutilVis(o) { terminerTexteVis(); reglagesVis.outil = o; if (o !
 function majOutilsVis() {
   const o = reglagesVis.outil, fen = $('#visionneuse');
   fen.classList.toggle('annoter', o !== 'lire');
+  fen.classList.toggle('liensInactifs', o !== 'lire' && o !== 'selection');   // en dessinant, toucher un lien ne doit pas l'ouvrir
   $('#visOutils').querySelectorAll('button[data-o]').forEach(b => b.classList.toggle('actif', b.dataset.o === o));
   const coul = $('#visCouleurs'), tail = $('#visTailles'); coul.replaceChildren(); tail.replaceChildren();
   if (COULEURS_VIS[o]) {
