@@ -448,7 +448,11 @@ function dessinerScene(c) {
     if (edition && el.id === edition.id) continue;
     let dx = 0, dy = 0;
     if (deplacement && deplacement.ids.has(el.id)) { dx = deplacement.dx; dy = deplacement.dy; }
-    if (geste && geste.type === 'redim' && geste.el.id === el.id) { dessinerMedia(c, geste.apercu, 0, 0); continue; }
+    if (geste && geste.type === 'redim' && geste.apercus.has(el.id)) {      // aperçu pendant qu'on change la taille
+      const a = geste.apercus.get(el.id);
+      if (a.type === 'trait') dessinerTrait(c, a, 0, 0); else if (a.type === 'texte') dessinerTexte(c, a, 0, 0); else if (estMedia(a)) dessinerMedia(c, a, 0, 0);
+      continue;
+    }
     const b = el._b;
     if (b.x1 + dx < v.x || b.x0 + dx > v2.x || b.y1 + dy < v.y || b.y0 + dy > v2.y) continue; // hors écran
     if (el.type === 'trait') dessinerTrait(c, el, dx, dy);
@@ -583,8 +587,9 @@ function dessinerSurcouche(c) {
     const dx = deplacement ? deplacement.dx : 0, dy = deplacement ? deplacement.dy : 0;
     c.save(); c.strokeStyle = '#1971c2'; c.lineWidth = 1.2; c.setLineDash([5, 4]);
     let tot = null, nb = 0;
+    const apercus = geste && geste.type === 'redim' ? geste.apercus : null;
     for (const id of selection) {
-      const el = parId.get(id); if (!el) continue;
+      const el = (apercus && apercus.get(id)) || parId.get(id); if (!el || !el._b) continue;
       const b = el._b;
       tot = tot ? { x0: Math.min(tot.x0, b.x0), y0: Math.min(tot.y0, b.y0), x1: Math.max(tot.x1, b.x1), y1: Math.max(tot.y1, b.y1) } : { ...b };
       if (++nb > 400) continue;
@@ -597,12 +602,15 @@ function dessinerSurcouche(c) {
       const x0 = ecranX(tot.x0 + dx) - 8, y0 = ecranY(tot.y0 + dy) - 8, x1 = ecranX(tot.x1 + dx) + 8, y1 = ecranY(tot.y1 + dy) + 8;
       c.strokeRect(x0, y0, x1 - x0, y1 - y0);
     }
+    // Poignée de taille (coin en bas à droite de la sélection) : agrandir / rapetisser tout ce qui est sélectionné.
+    if (tot && !deplacement && !lectureSeule) {
+      const hx = ecranX(tot.x1) + DECALAGE_POIGNEE, hy = ecranY(tot.y1) + DECALAGE_POIGNEE;
+      c.setLineDash([]); c.fillStyle = T.surface; c.strokeStyle = '#1971c2'; c.lineWidth = 2;
+      c.fillRect(hx - 8, hy - 8, 16, 16); c.strokeRect(hx - 8, hy - 8, 16, 16);
+      c.beginPath(); c.moveTo(hx - 4, hy + 4); c.lineTo(hx + 4, hy - 4); c.moveTo(hx, hy + 4); c.lineTo(hx + 4, hy); c.stroke();
+    }
     c.restore();
   }
-  { const el = mediaSeul();
-    if (el && !deplacement) { const b = geste && geste.type === 'redim' ? geste.apercu._b : el._b;
-      c.fillStyle = T.surface; c.strokeStyle = '#1971c2'; c.lineWidth = 2; c.setLineDash([]);
-      c.fillRect(ecranX(b.x1) - 7, ecranY(b.y1) - 7, 14, 14); c.strokeRect(ecranX(b.x1) - 7, ecranY(b.y1) - 7, 14, 14); } }
   // Cadre de sélection
   if (geste && geste.type === 'cadre') {
     const x0 = ecranX(Math.min(geste.m0.x, geste.m1.x)), y0 = ecranY(Math.min(geste.m0.y, geste.m1.y));
@@ -1005,12 +1013,27 @@ function idsADeplacer() {
   }
   return ids;
 }
-// Poignée de redimensionnement (une seule photo/page sélectionnée).
-function mediaSeul() { if (selection.size !== 1) return null; const el = parId.get([...selection][0]); return el && estMedia(el) ? el : null; }
-function surPoignee(p) {
-  const el = mediaSeul(); if (!el) return null;
-  const x = ecranX(el._b.x1), y = ecranY(el._b.y1);
-  return Math.abs(p.x - x) <= 12 && Math.abs(p.y - y) <= 12 ? el : null;
+// Poignée de taille : coin en bas à droite de la boîte qui englobe la sélection (un ou plusieurs éléments).
+const DECALAGE_POIGNEE = 6;
+function etendueSelection() {
+  let t = null;
+  for (const id of selection) { const el = parId.get(id); if (!el || !el._b) continue; const b = el._b;
+    t = t ? { x0: Math.min(t.x0, b.x0), y0: Math.min(t.y0, b.y0), x1: Math.max(t.x1, b.x1), y1: Math.max(t.y1, b.y1) } : { ...b }; }
+  return t;
+}
+function surPoignee(p, large) {
+  if (lectureSeule) return null;
+  const b = etendueSelection(); if (!b) return null;
+  const r = large ? 22 : 13;
+  return Math.abs(p.x - ecranX(b.x1) - DECALAGE_POIGNEE) <= r && Math.abs(p.y - ecranY(b.y1) - DECALAGE_POIGNEE) <= r ? b : null;
+}
+// Copie d'un élément agrandie d'un facteur k autour du point (ax, ay) : position, taille, épaisseur des traits, taille du texte.
+function echelonner(el, ax, ay, k) {
+  const c = copie(el); c.x = ax + (el.x - ax) * k; c.y = ay + (el.y - ay) * k;
+  if (el.type === 'trait') { c.echelle = el.echelle * k; c.epaisseur = el.epaisseur * k; }
+  else if (el.type === 'texte') c.taille = el.taille * k;
+  else if (estMedia(el)) { c.largeur = el.largeur * k; c.hauteur = el.hauteur * k; if (el.type === 'formule') c.taille = el.taille * k; }
+  calculerBoite(c); return c;
 }
 
 // --- PDF « document cliquable » : une carte (aperçu + nom) qui ouvre le PDF ---
@@ -2074,8 +2097,8 @@ function demarrerOutil(outil, e, p) {
   } else if (outil === 'formule') {
     ouvrirFormule(elementSous(m, 4 / cam.z, x => x.type === 'formule'), m);
   } else if (outil === 'selection') {
-    const pg = surPoignee(p);
-    if (pg) { geste = { type: 'redim', id: e.pointerId, el: pg, apercu: pg }; return; }
+    const pg = surPoignee(p, e.pointerType !== 'mouse');
+    if (pg) { geste = { type: 'redim', id: e.pointerId, b: pg, ids: idsADeplacer(), k: 1, apercus: new Map() }; sceneSale = true; demanderRendu(); return; }
     const el = elementSous(m, 6 / cam.z);
     if (el) {
       if (e.shiftKey && selection.has(el.id)) { selection.delete(el.id); majBoutons(); demanderRendu(); return; }
@@ -2099,6 +2122,7 @@ canvas.addEventListener('pointermove', e => {
   if (!geste && e.pointerType === 'mouse' && ['selection', 'main', 'texte', 'vocal'].includes(etat.outil) && !espace) {
     const m = versMonde(p.x, p.y), d = elementSous(m, 0, x => x.type === 'document' || x.type === 'vocal' || x.type === 'lien');
     if (d && (d.type === 'lien' || dansZoneOuvrir(d, m) || dansZoneLecture(d, m) || (lecture && lecture.id === d.id) || etat.outil === 'vocal')) canvas.style.cursor = 'pointer'; else majCurseur();
+    if (etat.outil === 'selection' && surPoignee(p, false)) canvas.style.cursor = 'nwse-resize';
   }
   if (!geste) return;
   if (geste.type === 'pincer') { majPincement(); return; }
@@ -2124,10 +2148,13 @@ canvas.addEventListener('pointermove', e => {
       sceneSale = true; demanderRendu(); break;
     }
     case 'redim': {
-      const el = geste.el, m = versMonde(p.x, p.y), ratio = el.hauteur / el.largeur;
-      const l = Math.max(Math.max(m.x - el.x, (m.y - el.y) / ratio), 20 / cam.z);
-      const c = copie(el); c.largeur = l; c.hauteur = l * ratio; if (c.type === 'formule') c.taille = el.taille * l / el.largeur; calculerBoite(c);
-      geste.apercu = c; sceneSale = true; demanderRendu(); break;
+      const g = geste, b = g.b, m = versMonde(p.x, p.y), w = b.x1 - b.x0, h = b.y1 - b.y0;
+      const kx = w > 0 ? (m.x - b.x0) / w : 0, ky = h > 0 ? (m.y - b.y0) / h : 0;
+      const kmin = 16 / (Math.max(w, h) * cam.z || 1);                         // pas plus petit que ~16 px à l'écran
+      g.k = Math.max(Math.max(kx, ky), kmin);
+      g.apercus = new Map();
+      for (const id of g.ids) { const el = parId.get(id); if (el) g.apercus.set(id, echelonner(el, b.x0, b.y0, g.k)); }
+      sceneSale = true; demanderRendu(); break;
     }
     case 'cadre': {
       geste.m1 = versMonde(p.x, p.y);
@@ -2178,7 +2205,8 @@ function finPointeur(e) {
       if (g.cible && g.cible.type === 'lien' && !g.maj) allerVersSignet(g.cible.signet);   // simple clic sur un bouton-signet
     }
   } else if (g.type === 'redim') {
-    if (g.apercu !== g.el) executer({ retirer: [g.el], ajouter: [g.apercu] }); else { sceneSale = true; }
+    if (g.apercus.size && Math.abs(g.k - 1) > 1e-4) executer({ retirer: [...g.apercus.keys()].map(id => parId.get(id)).filter(Boolean), ajouter: [...g.apercus.values()] });
+    else sceneSale = true;
   } else if (g.type === 'pan') {
     majCurseur();
     const q = pos(e);
