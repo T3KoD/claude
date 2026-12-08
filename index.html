@@ -170,6 +170,7 @@ html.sombre #visExporter{color:#74c0fc;border-color:#4dabf7!important}
 .visZoom{display:flex;align-items:center;gap:2px}
 #visZoom{min-width:52px;text-align:center;font-size:13px;color:var(--doux)}
 #visCorps{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px;display:flex;flex-direction:column;align-items:center;gap:12px}
+#visCorps.grille{flex-direction:row;flex-wrap:wrap;justify-content:center;align-content:flex-start;align-items:flex-start}
 #visCorps img{max-width:none;display:block;margin:auto;border-radius:4px}
 .visPage{position:relative;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.25);flex:none;max-width:none}
 .visPage canvas{display:block;width:100%;height:100%}
@@ -4145,13 +4146,16 @@ function ouvrirVisionneuse({ fichier, nom, page = 1, pdf = false }) {
     }
   })();
 }
-function largeurPageVis() { return Math.max(200, ($('#visCorps').clientWidth - 24) * vis.zoom); }
+// Dézoom jusqu'à 15 % ; sous 50 %, les pages se placent côte à côte (vue d'ensemble du document).
+const ZOOM_MIN_VIS = 0.15;
+function largeurPageVis() { return Math.max(70, ($('#visCorps').clientWidth - 24) * vis.zoom); }
 function appliquerZoomVis() {
   if (!vis) return;
   $('#visZoom').textContent = Math.round(vis.zoom * 100) + ' %';
   if (vis.img) { vis.img.style.width = (vis.zoom * 100) + '%'; return; }
   if (!vis.boites) return;
   const l = largeurPageVis();
+  $('#visCorps').classList.toggle('grille', vis.zoom < 0.5);
   for (const b of vis.boites) { b.style.width = l + 'px'; b.style.height = l * vis.ratio + 'px'; }
   peindreTousVis();
   // Les pages déjà dessinées à une autre taille seront redessinées quand on les revoit.
@@ -4264,7 +4268,7 @@ function zoomVis(f) {
   if (!vis) return;
   terminerTexteVis();
   const corps = $('#visCorps'), avant = corps.scrollTop / Math.max(1, corps.scrollHeight);
-  vis.zoom = borne(f === 0 ? 1 : vis.zoom * f, 0.5, 4);
+  vis.zoom = borne(f === 0 ? 1 : vis.zoom * f, ZOOM_MIN_VIS, 4);
   appliquerZoomVis();
   corps.scrollTop = avant * corps.scrollHeight;
 }
@@ -4598,7 +4602,7 @@ function initPincementVis() {
     if (!pinceVis || e.touches.length < 2) return;
     e.preventDefault();
     const i = info(e.touches), g = pinceVis;
-    vis.zoom = borne(g.z0 * i.d / g.d, 0.5, 4);
+    vis.zoom = borne(g.z0 * i.d / g.d, ZOOM_MIN_VIS, 4);
     let l;
     if (vis.img) { vis.img.style.width = (vis.zoom * 100) + '%'; l = vis.img.offsetWidth; }
     else { l = largeurPageVis(); for (const b of vis.boites) { b.style.width = l + 'px'; b.style.height = l * vis.ratio + 'px'; } }
