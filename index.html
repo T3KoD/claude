@@ -210,6 +210,10 @@ button.choixCouleur::after{content:'▾';position:absolute;right:-3px;bottom:-5p
 #palette.modif .pc .x{display:block}
 #palette .ajout{border:2px dashed var(--champ);box-shadow:none;background:transparent!important;font-size:18px;color:var(--doux)}
 #palette input[type=color]{position:absolute;opacity:0;width:0;height:0;pointer-events:none}
+#choixEpaisseur{position:fixed;z-index:30;display:none;gap:3px;padding:5px;background:var(--barre);border:1px solid var(--bord);border-radius:12px;box-shadow:0 4px 16px var(--ombre)}
+#choixEpaisseur button{flex-direction:column;min-width:62px;height:54px;gap:3px}
+#choixEpaisseur .rond{display:inline-block;border-radius:50%;background:currentColor}
+#choixEpaisseur .lb{font-size:11px}
 #barreSel{position:fixed;z-index:9;display:none;gap:2px;padding:3px;background:var(--barre);border:1px solid var(--bord);border-radius:12px;box-shadow:0 3px 12px var(--ombre);user-select:none}
 #barreSel button{min-width:46px;height:44px;padding:2px 5px}
 #barreSel button .ic{font-size:18px;height:20px}
@@ -1629,10 +1633,40 @@ function construireBarreSel() {
     if (r.length) { executer({ retirer: r, ajouter: [] }); message(`${r.length} lien${r.length > 1 ? 's' : ''} supprimé${r.length > 1 ? 's' : ''}. Ctrl+Z pour annuler.`); }
   } });
   boutons.selRenommer = bouton(bs, { ic: '✏️', lb: 'Renommer', titre: 'Renommer la section', action: () => { const el = elementsSelectionnes()[0]; if (el && el.type === 'section') renommerSection(el); } });
-  boutons.selCouleur = bouton(bs, { ic: '🎨', lb: 'Couleur', titre: 'Changer la couleur de la section', action: () => choisirCouleurSections(boutons.selCouleur, [...selection]) });
+  boutons.selCouleur = bouton(bs, { ic: '🎨', lb: 'Couleur', titre: 'Changer la couleur de ce qui est sélectionné', action: () => {
+    const els = elementsSelectionnes(), premier = els.find(el => TYPES_COLORABLES.has(el.type));
+    ouvrirPalette(boutons.selCouleur, { actuelle: premier ? premier.couleur : etat.couleur, presets: COULEURS, cle: 'tableau', choisir: c => colorerSelection(c) });
+  } });
+  boutons.selEpaisseur = bouton(bs, { ic: '〰', lb: 'Épaisseur', titre: 'Changer l\'épaisseur des traits sélectionnés', action: () => ouvrirChoixEpaisseur(boutons.selEpaisseur) });
   bouton(bs, { ic: '⬇', lb: 'Exporter', titre: 'Exporter cette zone en image ou en PDF', action: exporterZone });
   bouton(bs, { ic: '🗑️', lb: 'Supprimer', titre: 'Supprimer (Suppr)', action: supprimerSelection });
   $('#bRetour').onclick = revenir;
+}
+// Couleur / épaisseur de la sélection (depuis la barre flottante au-dessus de la sélection)
+const TYPES_COLORABLES = new Set(['trait', 'texte', 'formule', 'section']);
+function colorerSelection(c) {
+  etat.couleur = c;
+  modifierSelection(el => TYPES_COLORABLES.has(el.type) ? (el.couleur = c, el) : null);
+  majBoutons();
+}
+function ouvrirChoixEpaisseur(ancre) {
+  let d = $('#choixEpaisseur');
+  if (d && d.style.display === 'flex') { d.style.display = 'none'; return; }
+  if (!d) {
+    d = document.createElement('div'); d.id = 'choixEpaisseur'; document.body.appendChild(d);
+    d.addEventListener('pointerdown', e => e.stopPropagation());
+    window.addEventListener('pointerdown', e => { if (d.style.display === 'flex' && !d.contains(e.target) && !(boutons.selEpaisseur && boutons.selEpaisseur.contains(e.target))) d.style.display = 'none'; }, true);
+  }
+  const traits = elementsSelectionnes().filter(el => el.type === 'trait');
+  // épaisseur actuelle à l'écran du 1er trait → bouton le plus proche
+  const px = traits.length ? traits[0].epaisseur * cam.z : EPAISSEURS[etat.epaisseurIdx];
+  const proche = EPAISSEURS.reduce((m, v, i) => Math.abs(Math.log(v / px)) < Math.abs(Math.log(EPAISSEURS[m] / px)) ? i : m, 0);
+  d.innerHTML = EPAISSEURS.map((v, i) => `<button type="button" data-i="${i}" class="${i === proche ? 'actif' : ''}" title="${NOMS_EPAISSEURS[i]}"><span class="rond" style="width:${[4, 7, 11, 17][i]}px;height:${[4, 7, 11, 17][i]}px;color:${encre(traits[0] ? traits[0].couleur : etat.couleur)}"></span><span class="lb">${NOMS_EPAISSEURS[i]}</span></button>`).join('');
+  d.querySelectorAll('button').forEach(b => b.onclick = () => { choisirTaille(+b.dataset.i); d.style.display = 'none'; });
+  d.style.display = 'flex';
+  const r = ancre.getBoundingClientRect(), w = d.offsetWidth;
+  d.style.left = Math.max(8, Math.min(W - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+  d.style.top = (r.bottom + 6) + 'px';
 }
 function majBarreSel() {
   const bs = $('#barreSel');
@@ -1640,7 +1674,9 @@ function majBarreSel() {
   if (!b) { if (barreSelEtat) { bs.style.display = 'none'; barreSelEtat = ''; } return; }
   const ids = new Set(selection), aLiens = [...liaisonsM.values()].some(L => L.de.some(i => ids.has(i)) || L.vers.some(i => ids.has(i)));
   if (boutons.selLiens) boutons.selLiens.style.display = aLiens ? '' : 'none';
-  if (boutons.selCouleur) boutons.selCouleur.style.display = [...selection].every(id => { const el = parId.get(id); return el && el.type === 'section'; }) ? '' : 'none';
+  const selEls = [...selection].map(id => parId.get(id)).filter(Boolean);
+  if (boutons.selCouleur) boutons.selCouleur.style.display = selEls.some(el => TYPES_COLORABLES.has(el.type)) ? '' : 'none';
+  if (boutons.selEpaisseur) boutons.selEpaisseur.style.display = selEls.some(el => el.type === 'trait') ? '' : 'none';
   if (boutons.selRenommer) { const seul = selection.size === 1 && parId.get([...selection][0]); boutons.selRenommer.style.display = seul && seul.type === 'section' ? '' : 'none'; }
   bs.style.display = 'flex';
   const w = bs.offsetWidth, h = bs.offsetHeight, haut = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--basBarre')) || 60;
@@ -3191,9 +3227,10 @@ function supprimerSelection() {
   const els = elementsSelectionnes(); if (!els.length) return;
   selection.clear(); executer({ retirer: els, ajouter: [] });
 }
+function revenirAuTexte() { if (edition) setTimeout(() => { if (edition) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); } }, 0); }
 function choisirCouleur(c) {
   etat.couleur = c;
-  if (edition) { edition.couleur = c; positionnerEditeur(); }
+  if (edition) { edition.couleur = c; positionnerEditeur(); revenirAuTexte(); }
   else modifierSelection(el => (el.couleur = c, el));
   majBoutons();
 }
@@ -3208,7 +3245,7 @@ function choisirTaille(i) {
 function choisirTailleTexte(nom) {
   etat.tailleTexte = nom;
   const t = TAILLES_TEXTE[nom] / cam.z;
-  if (edition) { edition.taille = t; positionnerEditeur(); }
+  if (edition) { edition.taille = t; positionnerEditeur(); revenirAuTexte(); }
   else modifierSelection(el => el.type === 'texte' ? (el.taille = t, el)
     : el.type === 'formule' ? (el.largeur *= t / el.taille, el.hauteur *= t / el.taille, el.taille = t, el) : null);
   majBoutons();
@@ -3425,7 +3462,8 @@ function majBoutons() {
   }
   boutons.couleur.style.background = encre(etat.couleur);
   // Épaisseur : seulement avec le crayon (ou la gomme) ; taille du texte : seulement quand on écrit, ou qu'un texte/une formule est sélectionné.
-  boutons.gTaille.style.display = etat.outil === 'crayon' || etat.outil === 'gomme' ? '' : 'none';
+  const traitSel = [...selection].some(id => { const el = parId.get(id); return el && el.type === 'trait'; });
+  boutons.gTaille.style.display = etat.outil === 'crayon' || etat.outil === 'gomme' || traitSel ? '' : 'none';
   const texteSel = [...selection].some(id => { const el = parId.get(id); return el && (el.type === 'texte' || el.type === 'formule'); });
   boutons.gTexte.style.display = etat.outil === 'texte' || etat.outil === 'formule' || edition || texteSel ? '' : 'none';
   for (const nom of Object.keys(TAILLES_TEXTE)) boutons['x_' + nom].classList.toggle('actif', etat.tailleTexte === nom);
