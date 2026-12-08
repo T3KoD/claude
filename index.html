@@ -3163,7 +3163,8 @@ const OUTILS_VIS = [['lire', '👆', 'Lire', 'Faire défiler et zoomer, sans éc
 const COULEURS_VIS = { stylo: ['#1e1e1e', '#1971c2', '#e03131', '#2f9e44', '#7048e8'], surligneur: ['#fcc419', '#8ce99a', '#faa2c1', '#74c0fc', '#ffa94d'], texte: ['#1e1e1e', '#1971c2', '#e03131', '#2f9e44', '#7048e8'] };
 const TAILLES_VIS = { stylo: [0.0014, 0.0024, 0.004], surligneur: [0.012, 0.018, 0.028], texte: [0.016, 0.022, 0.032] };
 let reglagesVis = (() => { try { return JSON.parse(localStorage.getItem('sb_vis_reglages')) || null; } catch (_) { return null; } })() ||
-  { outil: ECRAN_TACTILE ? 'stylo' : 'lire', couleur: { stylo: '#1e1e1e', surligneur: '#fcc419', texte: '#1e1e1e' }, taille: { stylo: 1, surligneur: 1, texte: 1 } };
+  { outil: 'selection', couleur: { stylo: '#1e1e1e', surligneur: '#fcc419', texte: '#1e1e1e' }, taille: { stylo: 1, surligneur: 1, texte: 1 } };
+reglagesVis.outil = 'selection';   // à l'ouverture de l'appli, on commence toujours en Sélection
 const garderReglagesVis = () => { try { localStorage.setItem('sb_vis_reglages', JSON.stringify(reglagesVis)); } catch (_) {} };
 let selVis = new Set(), gesteVis = null;
 
