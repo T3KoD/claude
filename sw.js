@@ -1,7 +1,7 @@
 /* Second brain — service worker : permet d'ouvrir l'app sans réseau.
    Le code de l'app est gardé en cache ; tes données, elles, viennent de
    Google Drive (et d'une copie locale gardée par la page dans IndexedDB). */
-const CACHE = 'secondbrain-v26', PARTAGES = 'secondbrain-partages';
+const CACHE = 'secondbrain-v27', PARTAGES = 'secondbrain-partages';
 const ESSENTIELS = ['./', 'index.html', 'manifest.webmanifest', 'lib/pdf.min.js', 'lib/pdf.worker.min.js', 'lib/mathjax/tex-svg.js',
   'icones/icone-192.png', 'icones/icone-512.png', 'icones/icone-180.png'];
 
