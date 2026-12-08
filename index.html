@@ -1,0 +1,2905 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Second brain</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1971c2">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Second brain">
+<link rel="apple-touch-icon" href="icones/icone-180.png">
+<link rel="icon" href="icones/icone-192.png">
+<style>
+:root{--barre:#f8f9fa;--bord:#dee2e6;--actif:#d0ebff;--actifBord:#1971c2;--texte:#212529;--fond:#fff;--surface:#fff;--survol:#e9ecef;--doux:#868e96;--texte2:#495057;--champ:#ced4da;--second:#e9ecef;--accueil:#f1f3f5;--palette:#f1f3f5;--survolBleu:#e7f5ff;--voile:rgba(33,37,41,.35);--ombre:rgba(0,0,0,.08);--rougeFond:#fff5f5;--rougeFond2:#ffe3e3;--mark:#ffe066;color-scheme:light}
+html.sombre{--barre:#25262b;--bord:#373a40;--actif:#1c3a5a;--actifBord:#4dabf7;--texte:#e9ecef;--fond:#1a1b1e;--surface:#2c2e33;--survol:#373a40;--doux:#909296;--texte2:#c1c2c5;--champ:#4a4d55;--second:#373a40;--accueil:#141517;--palette:#373a40;--survolBleu:#1c3a5a;--voile:rgba(0,0,0,.55);--ombre:rgba(0,0,0,.4);--rougeFond:#3b1f22;--rougeFond2:#4a2226;--mark:#8a6d00;color-scheme:dark}
+html.sombre #listeSignets .nomSignet,html.sombre #champRecherche,html.sombre #champFormule{background:var(--surface);color:var(--texte)}
+html.sombre #message{background:var(--second);color:var(--texte)}
+html.sombre button.couleur{border-color:var(--barre)}
+html.sombre #carte,html.sombre .groupe,html.sombre #etat{box-shadow:0 2px 8px var(--ombre)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;color:var(--texte);background:var(--fond)}
+#scene{position:fixed;inset:0;display:block;touch-action:none}
+.barre{position:fixed;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none;z-index:10;user-select:none}
+#barreHaut{top:8px;left:8px;right:8px}
+#barreBasD{bottom:8px;right:8px}
+#barreBasG{bottom:8px;left:8px}
+.groupe{pointer-events:auto;display:flex;gap:3px;align-items:center;background:var(--barre);border:1px solid var(--bord);border-radius:12px;padding:4px;box-shadow:0 2px 8px var(--ombre)}
+.groupe .etiq{font-size:11px;color:var(--doux);padding:0 4px;max-width:52px;line-height:1.1;text-align:center}
+button{font:inherit;cursor:pointer;border:2px solid transparent;background:transparent;border-radius:9px;min-width:50px;height:50px;padding:2px 7px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:inherit}
+button:hover{background:var(--survol)}
+button.actif{background:var(--actif);border-color:var(--actifBord)}
+button:disabled{opacity:.3;cursor:default;background:transparent}
+button .ic{font-size:21px;line-height:1;height:22px;display:flex;align-items:center;justify-content:center}
+button .lb{font-size:11.5px;white-space:nowrap}
+button.couleur{min-width:34px;width:34px;height:34px;border-radius:50%;padding:0;border:3px solid var(--barre);box-shadow:0 0 0 1px var(--champ)}
+button.couleur.actif{box-shadow:0 0 0 3px var(--actifBord)}
+.rond{display:inline-block;border-radius:50%;background:currentColor}
+.cercle{display:inline-block;border-radius:50%;border:2px solid var(--texte2)}
+#zoomTexte{min-width:96px;font-variant-numeric:tabular-nums;font-size:14px;font-weight:600}
+#etat{pointer-events:auto;font-size:13px;padding:8px 12px;border-radius:10px;background:var(--barre);border:1px solid var(--bord);cursor:default}
+#etat.erreur{background:var(--rougeFond2);border-color:#e03131;color:#c92a2a;cursor:pointer}
+#nomDossier{font-size:12px;color:var(--doux);padding:0 6px;align-self:center;pointer-events:auto}
+#editeur{position:fixed;display:none;z-index:5;margin:0;padding:0;border:0;outline:none;background:transparent;resize:none;overflow:hidden;white-space:pre;box-shadow:0 0 0 1px #74c0fc;border-radius:2px;line-height:1.3;font-family:"Segoe UI",system-ui,sans-serif}
+#message{position:fixed;top:130px;left:50%;transform:translateX(-50%);z-index:20;display:none;background:#212529;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;max-width:80vw;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+#panneauVocal{position:fixed;top:132px;left:50%;transform:translateX(-50%);z-index:30;display:none;align-items:center;gap:10px;background:var(--rougeFond);border:2px solid #ffa8a8;border-radius:14px;padding:8px 12px;box-shadow:0 4px 14px rgba(0,0,0,.15);font-size:15px}
+#panneauVocal #tempsVocal{font-variant-numeric:tabular-nums;font-weight:600;color:#c92a2a;min-width:42px}
+#panneauVocal .pointRouge{width:12px;height:12px;border-radius:50%;background:#e03131;animation:clignote 1s infinite}
+@keyframes clignote{50%{opacity:.25}}
+#panneauVocal .jauge{width:80px;height:8px;background:var(--rougeFond2);border-radius:4px;overflow:hidden}
+#panneauVocal #niveauVocal{display:block;height:100%;width:0;background:#e03131;transition:width .05s}
+#panneauVocal button{height:44px;flex-direction:row;background:#e03131;color:#fff;font-weight:600}
+#panneauVocal button.second{background:var(--second);color:var(--texte);font-weight:400}
+#panneauSignets{position:fixed;top:140px;right:8px;bottom:76px;width:320px;z-index:12;display:none;flex-direction:column;gap:8px;background:var(--barre);border:1px solid var(--bord);border-radius:12px;padding:10px;box-shadow:0 2px 10px rgba(0,0,0,.1)}
+#panneauSignets.ouvert{display:flex}
+#panneauSignets .entete{display:flex;align-items:center;justify-content:space-between;font-size:16px;padding-left:4px}
+#panneauSignets .entete button{min-width:36px;height:36px}
+#bAjouterSignet{height:46px;flex-direction:row;background:#1971c2;color:#fff;font-weight:600}
+#bAjouterSignet:hover{background:#1864ab}
+#listeSignets{overflow-y:auto;display:flex;flex-direction:column;gap:4px}
+#listeSignets .vide{color:var(--doux);font-size:13.5px;line-height:1.5;padding:4px}
+#listeSignets .signet{display:flex;align-items:center;gap:1px;background:var(--surface);border:1px solid var(--bord);border-radius:9px;padding:2px}
+#listeSignets .signet button{min-width:34px;width:34px;height:40px;padding:0;font-size:15px}
+#listeSignets .signet button.aller{flex:1;width:auto;align-items:flex-start;padding:2px 8px;text-align:left;font-size:14px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:block}
+#listeSignets .signet button.aller small{display:block;font-weight:400;font-size:11.5px;color:var(--doux)}
+#listeSignets .nomSignet{flex:1;min-width:0;font:inherit;font-size:14px;padding:8px;border:2px solid #74c0fc;border-radius:7px}
+#panneauRecherche{position:fixed;top:140px;right:8px;bottom:76px;width:340px;z-index:12;display:none;flex-direction:column;gap:8px;background:var(--barre);border:1px solid var(--bord);border-radius:12px;padding:10px;box-shadow:0 2px 10px rgba(0,0,0,.1)}
+#panneauRecherche.ouvert{display:flex}
+#panneauRecherche .entete{display:flex;align-items:center;justify-content:space-between;font-size:16px;padding-left:4px}
+#panneauRecherche .entete button{min-width:36px;height:36px}
+#champRecherche{font:inherit;font-size:16px;padding:10px 12px;border:2px solid var(--champ);border-radius:10px;width:100%}
+#champRecherche:focus{border-color:#74c0fc;outline:none}
+#infoRecherche{font-size:12.5px;color:var(--doux);min-height:1.2em;padding:0 4px}
+#resultats{overflow-y:auto;display:flex;flex-direction:column;gap:4px}
+#resultats .vide{color:var(--doux);font-size:13.5px;line-height:1.5;padding:4px}
+#resultats button.res{height:auto;min-height:44px;flex-direction:row;align-items:flex-start;justify-content:flex-start;gap:8px;text-align:left;background:var(--surface);border:1px solid var(--bord);padding:7px 9px;width:100%}
+#resultats button.res:hover{background:var(--survolBleu);border-color:#74c0fc}
+#resultats .ico{font-size:17px;line-height:1.2;flex:none;width:22px;text-align:center}
+#resultats .corps{min-width:0;flex:1}
+#resultats .titre{font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#resultats .extrait{font-size:12.5px;color:var(--texte2);line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+#resultats mark{background:var(--mark);color:inherit;border-radius:2px;padding:0 1px}
+#carte{position:fixed;left:8px;bottom:60px;z-index:11;display:none;background:var(--barre);border:1px solid var(--bord);border-radius:12px;padding:4px;box-shadow:0 2px 8px var(--ombre)}
+#carte.ouvert{display:block}
+#miniCarte{display:block;width:240px;height:160px;border-radius:8px;background:var(--surface);cursor:pointer;touch-action:none}
+#fenFormule{position:fixed;inset:0;z-index:40;background:var(--voile);display:none;align-items:center;justify-content:center}
+#fenFormule .carte{background:var(--surface);border-radius:16px;padding:18px 22px;width:min(760px,94vw);max-height:92vh;overflow-y:auto;box-shadow:0 8px 30px rgba(0,0,0,.2)}
+#fenFormule h2{margin:0 0 10px;font-size:19px}
+#paletteFormule{display:flex;flex-wrap:wrap;gap:3px;margin-bottom:8px}
+#paletteFormule button{min-width:40px;height:38px;padding:0 6px;background:var(--palette);border:1px solid var(--bord);font-size:15px;flex-direction:row}
+#paletteFormule button:hover{background:var(--survolBleu);border-color:#74c0fc}
+#paletteFormule .sep{width:8px}
+#champFormule{width:100%;font-family:Consolas,"Cascadia Mono",monospace;font-size:16px;padding:10px 12px;border:2px solid var(--champ);border-radius:10px;resize:vertical;min-height:70px}
+#champFormule:focus{border-color:#74c0fc;outline:none}
+#apercuFormule{min-height:90px;margin:10px 0 4px;border:1px dashed var(--champ);border-radius:10px;display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto;font-size:26px;color:var(--texte)}
+#apercuFormule .attente{font-size:14px;color:var(--doux)}
+#errFormule{margin:0 0 8px;color:#c92a2a;min-height:1.2em;font-size:13px}
+#fenFormule .aide{font-size:12.5px;color:var(--doux);margin:0 0 10px;line-height:1.4}
+#fenFormule .boutons{display:flex;gap:10px;justify-content:flex-end}
+#fenFormule .boutons button{height:46px;flex-direction:row;font-size:15px;background:#1971c2;color:#fff;padding:0 18px;font-weight:600}
+#fenFormule .boutons button.second{background:var(--second);color:var(--texte);font-weight:400}
+html.lecture .edition,html.lecture #bAjouterSignet,html.lecture #listeSignets .signet button:not(.aller){display:none!important}
+#etat.attente{background:#fff3bf;border-color:#fab005;color:#5c3c00;cursor:pointer}
+html.sombre #etat.attente{background:#3d3200;border-color:#e67700;color:#ffe066}
+@media (max-width:600px){#carte,.boutonCarte,#nomDossier{display:none!important}#panneauSignets,#panneauRecherche{left:8px;width:auto}.groupe .etiq{display:none}button{min-width:42px;height:44px;padding:2px 4px}button .lb{display:none}#zoomTexte .lb{display:inline}#zoomTexte{min-width:64px}#barreBasD{left:8px;justify-content:center}#barreBasG{bottom:auto;top:8px;right:8px;left:auto}#etat{font-size:12px;padding:6px 9px}#accueil .carte{margin:12px;padding:24px 22px}}
+#choix{position:fixed;inset:0;z-index:40;background:var(--voile);display:none;align-items:center;justify-content:center}
+#choix .carte{background:var(--surface);border-radius:16px;padding:24px 28px;max-width:520px;box-shadow:0 8px 30px rgba(0,0,0,.2)}
+#choix h2{margin:0 0 16px;font-size:20px;word-break:break-word}
+#choix .boutons{display:flex;flex-direction:column;gap:10px}
+#choix button{height:auto;min-height:56px;font-size:16px;background:#1971c2;color:#fff;padding:10px 18px;align-items:flex-start;text-align:left}
+#choix button small{font-size:12.5px;opacity:.85;font-weight:400}
+#choix button.second{background:var(--second);color:var(--texte);min-height:44px;align-items:center}
+#accueil{position:fixed;inset:0;z-index:50;background:var(--accueil);display:flex;align-items:center;justify-content:center}
+#accueil .carte{background:var(--surface);border-radius:16px;padding:32px 36px;max-width:560px;box-shadow:0 8px 30px rgba(0,0,0,.12)}
+#accueil h1{margin:0 0 8px;font-size:28px}
+#accueil p{line-height:1.5;color:var(--texte2)}
+#accueil .boutons{display:flex;flex-direction:column;gap:10px;margin-top:20px}
+#accueil button{height:auto;min-height:52px;flex-direction:row;font-size:16px;background:#1971c2;color:#fff;padding:10px 18px}
+#accueil button.second{background:var(--second);color:var(--texte)}
+#accueil .msgErreur{color:#c92a2a;font-weight:600}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<textarea id="editeur" spellcheck="false" autocomplete="off"></textarea>
+<div id="barreHaut" class="barre"></div>
+<div id="barreBasG" class="barre"><div id="etat">…</div><span id="nomDossier"></span></div>
+<div id="barreBasD" class="barre"></div>
+<div id="message"></div>
+<div id="choix"></div>
+<div id="panneauSignets"><div class="entete"><b>🔖 Signets</b><button type="button" id="bFermerSignets" title="Fermer la liste (L)">✕</button></div>
+  <button type="button" id="bAjouterSignet" title="Enregistre la position et le zoom actuels (B)">➕ Ajouter un signet ici</button>
+  <div id="listeSignets"></div></div>
+<div id="panneauVocal"><span class="pointRouge"></span><b>Enregistrement</b><span id="tempsVocal">0:00</span>
+  <span class="jauge"><span id="niveauVocal"></span></span>
+  <button type="button" id="bArreterVocal" title="Arrêter et garder le vocal (Entrée, ou clic sur le tableau)">■ Arrêter</button>
+  <button type="button" id="bAnnulerVocal" class="second" title="Annuler sans garder (Échap)">✕ Annuler</button></div>
+<div id="panneauRecherche"><div class="entete"><b>🔍 Rechercher</b><button type="button" id="bFermerRecherche" title="Fermer (Échap)">✕</button></div>
+  <input id="champRecherche" type="search" placeholder="Textes, formules, PDF, signets…" autocomplete="off" spellcheck="false">
+  <div id="infoRecherche"></div>
+  <div id="resultats"></div></div>
+<div id="carte" title="Mini-carte : clique ou glisse pour te déplacer"><canvas id="miniCarte"></canvas></div>
+<div id="fenFormule"><div class="carte">
+  <h2>∑ Formule mathématique</h2>
+  <div id="paletteFormule"></div>
+  <textarea id="champFormule" spellcheck="false" autocomplete="off" placeholder="Écris en LaTeX, par exemple : \int_0^1 x^2 \, dx = \frac{1}{3}"></textarea>
+  <div id="apercuFormule"></div>
+  <p id="errFormule"></p>
+  <p class="aide">Entrée = placer la formule · Maj+Entrée = nouvelle ligne dans le code · Échap = annuler · Plusieurs lignes alignées : <code>\begin{aligned} … &amp;= … \\ … \end{aligned}</code></p>
+  <div class="boutons"><button type="button" id="bAnnulerFormule" class="second">Annuler</button><button type="button" id="bValiderFormule">✓ Placer la formule</button></div>
+</div></div>
+<div id="accueil"><div class="carte" id="carteAccueil"></div></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   SECOND BRAIN — tableau infini (étapes 1 à 5 : dessin, texte, photos/PDF, vocaux, signets, formules, recherche, mini-carte)
+   Architecture (prévue pour les étapes suivantes) :
+   - Modèle : liste d'éléments {id, type, ordre, ...} en coordonnées « monde »
+     (double précision). Types connus : trait, texte. Types inconnus = conservés.
+     Futur : image/pdf/vocal (champ "fichier" = chemin relatif dans fichiers/),
+     "repere" (repères imbriqués pour le zoom vraiment infini), signets.
+   - Rendu : <canvas> 2D, scène mise en cache + surcouche (trait en cours,
+     sélection, gomme). Élimination par boîte englobante (hors écran ignoré).
+   - Stockage : File System Access API → tableau.json + sauvegardes/ ;
+     poignée du dossier et brouillon de secours dans IndexedDB.
+   ===================================================================== */
+
+const VERSION_FORMAT = 1;
+const ZOOM_MIN = 1e-6, ZOOM_MAX = 1e12;
+const EPAISSEURS = [2, 4, 8, 16];          // px à l'écran
+const NOMS_EPAISSEURS = ['Fin', 'Moyen', 'Épais', 'Très épais'];
+const GOMMES = [12, 24, 48, 96];           // diamètre en px à l'écran
+const NOMS_GOMMES = ['Petite', 'Moyenne', 'Grande', 'Énorme'];
+const TAILLES_TEXTE = { petit: 16, moyen: 24, grand: 36, titre: 56 }; // px à l'écran
+const NOMS_TAILLES = { petit: 'Petit', moyen: 'Moyen', grand: 'Grand', titre: 'Titre' };
+const COULEURS = [
+  ['#1e1e1e', 'Noir'], ['#1971c2', 'Bleu'], ['#e03131', 'Rouge'], ['#2f9e44', 'Vert'],
+  ['#f08c00', 'Orange'], ['#7048e8', 'Violet'], ['#c2255c', 'Rose'], ['#868e96', 'Gris']
+];
+const POLICE = '"Segoe UI", system-ui, sans-serif';
+// Couleurs du tableau selon le thème (clair / sombre). Les photos et pages de PDF gardent leurs vraies couleurs.
+const THEMES = {
+  clair: { fond: '#ffffff', grilleGros: '#adb5bd', grilleFin: '173,181,189', surface: '#ffffff', bande: '#f1f3f5', attente: '#f8f9fa', bordDoux: '#dee2e6',
+    bord: '#ced4da', texte: '#212529', texte2: '#495057', doux: '#868e96', rougeFond: '#fff5f5', lienFond: '#e7f5ff', lienTexte: '#1864ab', lienGris: '#f1f3f5',
+    gommeFond: 'rgba(255,255,255,.5)', gommeBord: '#495057', ondeReste: '#adb5bd', ombre: 'rgba(0,0,0,.18)' },
+  sombre: { fond: '#1a1b1e', grilleGros: '#5c5f66', grilleFin: '92,95,102', surface: '#2c2e33', bande: '#25262b', attente: '#25262b', bordDoux: '#373a40',
+    bord: '#4a4d55', texte: '#e9ecef', texte2: '#c1c2c5', doux: '#909296', rougeFond: '#3b1f22', lienFond: '#1c3a5a', lienTexte: '#a5d8ff', lienGris: '#2c2e33',
+    gommeFond: 'rgba(255,255,255,.12)', gommeBord: '#ced4da', ondeReste: '#5c5f66', ombre: 'rgba(0,0,0,.5)' }
+};
+let T = THEMES.clair, sombre = false;
+// L'encre « noire » s'affiche blanche en mode sombre (elle reste enregistrée noire dans le fichier).
+const NOIRS = new Set(['#1e1e1e', '#000', '#000000', '#212529']);
+const encre = c => sombre && NOIRS.has(c) ? '#e9ecef' : c;
+const INTERLIGNE = 1.3;
+const NB_SAUVEGARDES = 20;
+const INTERVALLE_SAUVEGARDE_HORODATEE = 10 * 60 * 1000;
+
+const DOC = [
+  "Fichier du tableau « Second brain », écrit par index.html. Lisible et modifiable à la main.",
+  "Coordonnées « monde » en double précision. camera.x, camera.y = point du monde au centre de l'écran ; camera.zoom = pixels écran par unité monde.",
+  "Chaque élément : id (unique), type, ordre (ordre de dessin ; plus grand = au-dessus), t (date de dernière modification en ms ; sert à fusionner les appareils).",
+  "Plusieurs appareils : chacun écrit seulement son fichier (PC : tableau.json ; tablette : tableau-tablette.json), qui contient le tableau complet. Fusion : pour chaque id, la version au t le plus grand gagne ; supprimes = {id: t} garde les suppressions. Pour modifier à la main : changer l'élément ET mettre t = maintenant en ms.",
+  "trait : x, y = origine (monde) ; echelle = unités monde par unité de « points » (= 1/zoom au moment du tracé) ; points = liste plate [dx, dy, dx, dy, ...] relative à l'origine, à multiplier par echelle ; si pression = true, la liste est [dx, dy, p, ...] avec p entre 0 et 1 ; epaisseur = épaisseur en unités monde (épaisseur écran ÷ zoom) ; couleur = couleur CSS.",
+  "texte : x, y = coin haut-gauche (monde) ; texte = contenu (\\n = retour à la ligne) ; taille = hauteur de police en unités monde (taille écran ÷ zoom) ; couleur.",
+  "image : x, y (haut-gauche), largeur, hauteur (monde), fichier = chemin relatif (ex. fichiers/2026-12-07_photo.jpg), nom = nom d'origine.",
+  "document : un PDF affiché comme carte cliquable (aperçu de la 1re page) ; x, y, largeur, hauteur, fichier, nom, pages (nombre de pages). Un clic sur « Ouvrir » l'ouvre dans le lecteur PDF.",
+  "vocal : x, y, largeur, hauteur, fichier (son .m4a ou .webm dans fichiers/), nom, duree (secondes), onde (48 nombres de 0 à 100 pour dessiner la forme d'onde).",
+  "pdf : une entrée par page ; mêmes champs qu'image + page (numéro à partir de 1). Les traits posés par-dessus sont des éléments normaux avec un ordre plus grand.",
+  "Prévu : champ facultatif repere (id d'un repère imbriqué ; absent = repère racine) pour le zoom vraiment infini ; types image / pdf / vocal avec fichier = chemin relatif dans fichiers/.",
+  "signet : nom, x, y, zoom (une vue enregistrée, listée dans la barre latérale, pas dessinée sur le tableau).",
+  "lien : bouton sur le tableau vers un signet ; x, y, largeur, hauteur, signet (id du signet).",
+  "formule : formule mathématique ; x, y (haut-gauche), largeur, hauteur (monde), latex = code LaTeX (rendu par MathJax, lib/mathjax), taille = hauteur d'un « em » en unités monde, couleur. Si on change latex à la main, largeur/hauteur seront recalculées à la prochaine modification.",
+  "Les champs et types inconnus sont conservés tels quels par l'application."
+];
+
+/* ------------------------------ État ------------------------------ */
+const etat = { outil: 'crayon', couleur: COULEURS[0][0], epaisseurIdx: 1, gommeIdx: 1, tailleTexte: 'moyen' };
+let cam = { x: 0, y: 0, z: 1 };
+let elements = [];            // éléments connus, triés par ordre
+const parId = new Map();
+let inconnus = new Map();     // éléments de types inconnus (conservés) : id → élément
+let supprimes = new Map();    // id → t de suppression (pour fusionner entre appareils)
+let dernierT = 0;
+// Horloge : toujours croissante, et plus grande que tout ce qu'on a vu des autres appareils.
+function maintenant() { dernierT = Math.max(Date.now(), dernierT + 1); return dernierT; }
+let extras = {};              // champs de premier niveau inconnus (conservés)
+let signets = [];
+let prochainOrdre = 1;
+let selection = new Set();
+let pileAnnuler = [], pileRetablir = [];
+let idTableau = null, creeLe = null, dernierModif = 0;
+
+/* --------------------------- Utilitaires --------------------------- */
+const $ = s => document.querySelector(s);
+const arrondi = v => Math.round(v * 100) / 100;
+const borne = (v, a, b) => Math.min(b, Math.max(a, v));
+function nouvelId() {
+  const a = new Uint8Array(8); crypto.getRandomValues(a);
+  return Array.from(a, b => b.toString(16).padStart(2, '0')).join('');
+}
+function copie(el) { const c = Object.assign({}, el); delete c._b; delete c._l; return c; }
+function distSeg2(px, py, ax, ay, bx, by) {
+  const vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy;
+  let t = l2 > 0 ? ((px - ax) * vx + (py - ay) * vy) / l2 : 0;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const dx = ax + t * vx - px, dy = ay + t * vy - py;
+  return dx * dx + dy * dy;
+}
+
+const ctxMesure = document.createElement('canvas').getContext('2d');
+ctxMesure.font = '100px ' + POLICE;
+let ASC = 0.92, DESC = 0.23;
+(function () {
+  const m = ctxMesure.measureText('Hg');
+  if (m.fontBoundingBoxAscent) { ASC = m.fontBoundingBoxAscent / 100; DESC = m.fontBoundingBoxDescent / 100; }
+})();
+const DECALAGE_BASE = () => (INTERLIGNE - (ASC + DESC)) / 2 + ASC; // position de la ligne de base, en tailles
+
+function calculerBoite(el) {
+  if (el.type === 'trait') {
+    const p = el.points, st = el.pression ? 3 : 2;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < p.length; i += st) {
+      const x = p[i], y = p[i + 1];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    const e = el.echelle, h = el.epaisseur / 2 * (el.pression ? 1.7 : 1);
+    el._b = { x0: el.x + x0 * e - h, y0: el.y + y0 * e - h, x1: el.x + x1 * e + h, y1: el.y + y1 * e + h };
+  } else if (estMedia(el)) {
+    el._b = { x0: el.x, y0: el.y, x1: el.x + el.largeur, y1: el.y + el.hauteur };
+  } else if (el.type === 'texte') {
+    ctxMesure.font = '100px ' + POLICE;
+    const lignes = el.texte.split('\n');
+    let l = 0.4;
+    for (const s of lignes) l = Math.max(l, ctxMesure.measureText(s).width / 100);
+    el._l = lignes;
+    el._b = { x0: el.x, y0: el.y, x1: el.x + l * el.taille, y1: el.y + lignes.length * INTERLIGNE * el.taille };
+  }
+}
+
+/* ----------------------- Modèle + Annuler ------------------------- */
+function inserer(el) {
+  if (el.type === 'signet') { signetsM.set(el.id, el); parId.set(el.id, el); return; }
+  if (!el._b) calculerBoite(el);
+  let lo = 0, hi = elements.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (elements[m].ordre <= el.ordre) lo = m + 1; else hi = m; }
+  elements.splice(lo, 0, el); parId.set(el.id, el);
+}
+function retirer(id) {
+  const el = parId.get(id); if (!el) return;
+  if (el.type === 'signet') { signetsM.delete(id); parId.delete(id); return; }
+  const i = elements.indexOf(el); if (i >= 0) elements.splice(i, 1);
+  parId.delete(id);
+}
+// Une opération = { retirer: [éléments], ajouter: [éléments] } ; les éléments sont immuables.
+function appliquer(op, inverse) {
+  const r = inverse ? op.ajouter : op.retirer, a = inverse ? op.retirer : op.ajouter;
+  const t = maintenant();
+  for (const el of r) { retirer(el.id); supprimes.set(el.id, t); }
+  for (const el of a) { el.t = t; supprimes.delete(el.id); inserer(el); }
+}
+function executer(op) { if (lectureSeule) return; if (!op.retirer.length && !op.ajouter.length) return; appliquer(op, false); enregistrer(op); }
+function enregistrer(op) {
+  if (lectureSeule) return;
+  if (!op.retirer.length && !op.ajouter.length) return;
+  pileAnnuler.push(op); if (pileAnnuler.length > 300) pileAnnuler.shift();
+  pileRetablir.length = 0; modifie();
+}
+function annuler() {
+  if (edition) terminerEdition();
+  const op = pileAnnuler.pop(); if (!op) return;
+  appliquer(op, true); pileRetablir.push(op); nettoyerSelection(); modifie();
+}
+function retablir() {
+  if (edition) terminerEdition();
+  const op = pileRetablir.pop(); if (!op) return;
+  appliquer(op, false); pileAnnuler.push(op); nettoyerSelection(); modifie();
+}
+function nettoyerSelection() { for (const id of [...selection]) if (!parId.has(id)) selection.delete(id); }
+function modifie() { dernierModif = Date.now(); sceneSale = true; demanderRendu(); planifierSauvegarde(); majBoutons(); majSignets(); }
+function elementsSelectionnes() { return [...selection].map(id => parId.get(id)).filter(Boolean); }
+
+/* ----------------------------- Rendu ------------------------------ */
+const canvas = $('#scene'), ctx = canvas.getContext('2d');
+const cache = document.createElement('canvas'), cctx = cache.getContext('2d');
+let W = 0, H = 0, dpr = 1, sceneSale = true, renduDemande = false;
+let deplacement = null;   // déplacement en cours (aperçu) : {dx, dy}
+let souris = null;        // position du pointeur (pour le cercle de gomme)
+
+function demanderRendu() { if (!renduDemande) { renduDemande = true; requestAnimationFrame(rendre); } }
+function redimensionner() {
+  dpr = window.devicePixelRatio || 1; W = innerWidth; H = innerHeight;
+  for (const c of [canvas, cache]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+  canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+  sceneSale = true; demanderRendu();
+}
+const ecranX = x => (x - cam.x) * cam.z + W / 2;
+const ecranY = y => (y - cam.y) * cam.z + H / 2;
+const versMonde = (sx, sy) => ({ x: cam.x + (sx - W / 2) / cam.z, y: cam.y + (sy - H / 2) / cam.z });
+
+function rendre() {
+  renduDemande = false;
+  if (sceneSale) { dessinerScene(cctx); sceneSale = false; }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(cache, 0, 0);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  dessinerSurcouche(ctx);
+  dessinerSurbrillance(ctx);
+  if (edition) positionnerEditeur();
+  dessinerCarte();
+  $('#zoomTexte .lb').textContent = formatZoom(cam.z);
+}
+
+function dessinerGrille(c) {
+  const s = Math.pow(10, Math.ceil(Math.log10(24 / cam.z)));  // pas monde
+  const sp = s * cam.z;                                        // pas écran (24 à 240 px)
+  const v = versMonde(0, 0), v2 = versMonde(W, H);
+  const i0 = Math.floor(v.x / s), i1 = Math.ceil(v2.x / s), j0 = Math.floor(v.y / s), j1 = Math.ceil(v2.y / s);
+  if ((i1 - i0) * (j1 - j0) > 20000) return;
+  const aFin = borne((sp - 24) / 60, 0, 1);
+  for (let i = i0; i <= i1; i++) {
+    const x = (i * s - cam.x) * cam.z + W / 2, grosI = i % 10 === 0;
+    for (let j = j0; j <= j1; j++) {
+      const gros = grosI && j % 10 === 0;
+      if (!gros && aFin <= 0.02) continue;
+      const y = (j * s - cam.y) * cam.z + H / 2;
+      c.fillStyle = gros ? T.grilleGros : `rgba(${T.grilleFin},${aFin * 0.8})`;
+      const r = gros ? 1.6 : 1.1;
+      c.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
+  }
+}
+
+function dessinerScene(c) {
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.fillStyle = T.fond; c.fillRect(0, 0, cache.width, cache.height);
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  dessinerGrille(c);
+  pagesVisibles = new Set();
+  const v = versMonde(0, 0), v2 = versMonde(W, H);
+  for (const el of elements) {
+    if (edition && el.id === edition.id) continue;
+    let dx = 0, dy = 0;
+    if (deplacement && deplacement.ids.has(el.id)) { dx = deplacement.dx; dy = deplacement.dy; }
+    if (geste && geste.type === 'redim' && geste.el.id === el.id) { dessinerMedia(c, geste.apercu, 0, 0); continue; }
+    const b = el._b;
+    if (b.x1 + dx < v.x || b.x0 + dx > v2.x || b.y1 + dy < v.y || b.y0 + dy > v2.y) continue; // hors écran
+    if (el.type === 'trait') dessinerTrait(c, el, dx, dy);
+    else if (el.type === 'texte') dessinerTexte(c, el, dx, dy);
+    else if (estMedia(el)) dessinerMedia(c, el, dx, dy);
+  }
+  nettoyerCachePages();
+}
+
+const facteurPression = p => 0.3 + 1.4 * p;
+function dessinerTrait(c, el, dx, dy) {
+  const z = cam.z, k = el.echelle * z;
+  const bx = ((el.x - cam.x) + dx) * z + W / 2, by = ((el.y - cam.y) + dy) * z + H / 2;
+  const pts = el.points, st = el.pression ? 3 : 2, n = pts.length / st;
+  const lw = Math.max(el.epaisseur * z, 0.5);
+  const b = el._b, tEcran = b ? Math.max(b.x1 - b.x0, b.y1 - b.y0) * z : Infinity;
+  c.strokeStyle = c.fillStyle = encre(el.couleur);
+  if (tEcran < 1.5) {               // minuscule à l'écran : un simple point
+    if (tEcran < 0.25) return;
+    c.globalAlpha = borne(tEcran, 0.3, 1);
+    c.fillRect(((b.x0 + b.x1) / 2 - cam.x + dx) * z + W / 2 - 0.5, ((b.y0 + b.y1) / 2 - cam.y + dy) * z + H / 2 - 0.5, 1, 1);
+    c.globalAlpha = 1; return;
+  }
+  if (n === 1) {
+    const f = el.pression ? facteurPression(pts[2]) : 1;
+    c.beginPath(); c.arc(bx + pts[0] * k, by + pts[1] * k, lw * f / 2, 0, Math.PI * 2); c.fill(); return;
+  }
+  // Niveau de détail : on saute des points quand le trait est petit à l'écran
+  let pas = 1;
+  if (tEcran < 300 && n > 8) pas = Math.max(1, Math.floor(n / Math.max(6, tEcran / 2)));
+  const idx = [];
+  for (let i = 0; i < n - 1; i += pas) idx.push(i);
+  idx.push(n - 1);
+  const X = i => bx + pts[i * st] * k, Y = i => by + pts[i * st + 1] * k;
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  const m = idx.length;
+  if (!el.pression) {
+    c.lineWidth = lw; c.beginPath(); c.moveTo(X(idx[0]), Y(idx[0]));
+    if (m === 2) c.lineTo(X(idx[1]), Y(idx[1]));
+    else {
+      for (let j = 1; j < m - 1; j++) {
+        const x = X(idx[j]), y = Y(idx[j]), xn = X(idx[j + 1]), yn = Y(idx[j + 1]);
+        c.quadraticCurveTo(x, y, (x + xn) / 2, (y + yn) / 2);
+      }
+      c.lineTo(X(idx[m - 1]), Y(idx[m - 1]));
+    }
+    c.stroke();
+  } else {
+    for (let j = 0; j < m; j++) {
+      const x = X(idx[j]), y = Y(idx[j]);
+      const sx = j === 0 ? x : (X(idx[j - 1]) + x) / 2, sy = j === 0 ? y : (Y(idx[j - 1]) + y) / 2;
+      const ex = j === m - 1 ? x : (x + X(idx[j + 1])) / 2, ey = j === m - 1 ? y : (y + Y(idx[j + 1])) / 2;
+      c.lineWidth = Math.max(lw * facteurPression(pts[idx[j] * st + 2]), 0.5);
+      c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(x, y, ex, ey); c.stroke();
+    }
+  }
+}
+
+function dessinerTexte(c, el, dx, dy) {
+  const t = el.taille * cam.z;
+  const sx = ((el.x - cam.x) + dx) * cam.z + W / 2, sy = ((el.y - cam.y) + dy) * cam.z + H / 2;
+  if (t < 3) {                     // trop petit pour être lu : barres grises
+    const b = el._b, w = (b.x1 - b.x0) * cam.z;
+    if (w < 0.5) return;
+    c.fillStyle = encre(el.couleur); c.globalAlpha = 0.25;
+    for (let i = 0; i < el._l.length; i++) c.fillRect(sx, sy + i * INTERLIGNE * t, Math.max(w, 0.5), Math.max(t * 0.8, 0.5));
+    c.globalAlpha = 1; return;
+  }
+  c.font = t + 'px ' + POLICE; c.textBaseline = 'alphabetic'; c.fillStyle = encre(el.couleur);
+  const base = DECALAGE_BASE();
+  for (let i = 0; i < el._l.length; i++) {
+    const y = sy + (i * INTERLIGNE + base) * t;
+    if (y + t < 0 || y - 2 * t > H) continue;
+    c.fillText(el._l[i], sx, y);
+  }
+}
+
+function dessinerSurcouche(c) {
+  dessinerEnregistrement(c);
+  if (geste && geste.type === 'trait') dessinerTrait(c, geste.el, 0, 0);
+  // Sélection
+  if (selection.size) {
+    const dx = deplacement ? deplacement.dx : 0, dy = deplacement ? deplacement.dy : 0;
+    c.save(); c.strokeStyle = '#1971c2'; c.lineWidth = 1.2; c.setLineDash([5, 4]);
+    let tot = null, nb = 0;
+    for (const id of selection) {
+      const el = parId.get(id); if (!el) continue;
+      const b = el._b;
+      tot = tot ? { x0: Math.min(tot.x0, b.x0), y0: Math.min(tot.y0, b.y0), x1: Math.max(tot.x1, b.x1), y1: Math.max(tot.y1, b.y1) } : { ...b };
+      if (++nb > 400) continue;
+      const x0 = ecranX(b.x0 + dx) - 3, y0 = ecranY(b.y0 + dy) - 3, x1 = ecranX(b.x1 + dx) + 3, y1 = ecranY(b.y1 + dy) + 3;
+      if (x1 < 0 || y1 < 0 || x0 > W || y0 > H) continue;
+      c.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    }
+    if (tot && nb > 1) {
+      c.setLineDash([]); c.lineWidth = 1.5;
+      const x0 = ecranX(tot.x0 + dx) - 8, y0 = ecranY(tot.y0 + dy) - 8, x1 = ecranX(tot.x1 + dx) + 8, y1 = ecranY(tot.y1 + dy) + 8;
+      c.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    }
+    c.restore();
+  }
+  { const el = mediaSeul();
+    if (el && !deplacement) { const b = geste && geste.type === 'redim' ? geste.apercu._b : el._b;
+      c.fillStyle = T.surface; c.strokeStyle = '#1971c2'; c.lineWidth = 2; c.setLineDash([]);
+      c.fillRect(ecranX(b.x1) - 7, ecranY(b.y1) - 7, 14, 14); c.strokeRect(ecranX(b.x1) - 7, ecranY(b.y1) - 7, 14, 14); } }
+  // Cadre de sélection
+  if (geste && geste.type === 'cadre') {
+    const x0 = ecranX(Math.min(geste.m0.x, geste.m1.x)), y0 = ecranY(Math.min(geste.m0.y, geste.m1.y));
+    const x1 = ecranX(Math.max(geste.m0.x, geste.m1.x)), y1 = ecranY(Math.max(geste.m0.y, geste.m1.y));
+    c.fillStyle = 'rgba(25,113,194,.08)'; c.fillRect(x0, y0, x1 - x0, y1 - y0);
+    c.strokeStyle = '#1971c2'; c.lineWidth = 1; c.strokeRect(x0, y0, x1 - x0, y1 - y0);
+  }
+  // Cercle de gomme
+  const gommeActive = etat.outil === 'gomme' || (geste && geste.type === 'gomme');
+  if (gommeActive && souris) {
+    c.beginPath(); c.arc(souris.x, souris.y, GOMMES[etat.gommeIdx] / 2, 0, Math.PI * 2);
+    c.fillStyle = T.gommeFond; c.fill();
+    c.strokeStyle = T.gommeBord; c.lineWidth = 1.2; c.stroke();
+  }
+}
+
+/* -------------------------- Tests de contact -------------------------- */
+function toucheTrait(el, m, tol) {
+  const e = el.echelle, lx = (m.x - el.x) / e, ly = (m.y - el.y) / e;
+  const r = (tol + el.epaisseur / 2) / e, r2 = r * r;
+  const p = el.points, st = el.pression ? 3 : 2, n = p.length / st;
+  if (n === 1) return (p[0] - lx) ** 2 + (p[1] - ly) ** 2 <= r2;
+  for (let i = 1; i < n; i++)
+    if (distSeg2(lx, ly, p[(i - 1) * st], p[(i - 1) * st + 1], p[i * st], p[i * st + 1]) <= r2) return true;
+  return false;
+}
+function elementSous(m, tol, filtre) {
+  for (let i = elements.length - 1; i >= 0; i--) {
+    const el = elements[i], b = el._b;
+    if (filtre && !filtre(el)) continue;
+    if (m.x < b.x0 - tol || m.x > b.x1 + tol || m.y < b.y0 - tol || m.y > b.y1 + tol) continue;
+    if (el.type !== 'trait' || toucheTrait(el, m, tol)) return el;
+  }
+  return null;
+}
+function elementsDansCadre(a, b) {
+  const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
+  const res = [];
+  for (const el of elements) {
+    const bb = el._b;
+    if (bb.x1 < x0 || bb.x0 > x1 || bb.y1 < y0 || bb.y0 > y1) continue;
+    if (el.type !== 'trait') { res.push(el); continue; }
+    if (bb.x0 >= x0 && bb.x1 <= x1 && bb.y0 >= y0 && bb.y1 <= y1) { res.push(el); continue; }
+    const e = el.echelle, p = el.points, st = el.pression ? 3 : 2;
+    const lx0 = (x0 - el.x) / e, lx1 = (x1 - el.x) / e, ly0 = (y0 - el.y) / e, ly1 = (y1 - el.y) / e;
+    for (let i = 0; i < p.length; i += st)
+      if (p[i] >= lx0 && p[i] <= lx1 && p[i + 1] >= ly0 && p[i + 1] <= ly1) { res.push(el); break; }
+  }
+  return res;
+}
+
+/* ------------------------------ Gomme ------------------------------ */
+// Coupe le trait là où la gomme passe. Retourne null si le trait n'est pas touché,
+// sinon la liste des morceaux restants (nouveaux éléments).
+function couperTrait(el, m, r) {
+  const e = el.echelle, cx = (m.x - el.x) / e, cy = (m.y - el.y) / e;
+  const rl = (r + el.epaisseur * 0.35) / e, rl2 = rl * rl;
+  const p = el.points, st = el.pression ? 3 : 2, n = p.length / st;
+  let touche = false; const morceaux = []; let cur = [];
+  for (let i = 0; i < n; i++) {
+    const x = p[i * st], y = p[i * st + 1];
+    if ((x - cx) ** 2 + (y - cy) ** 2 < rl2) { touche = true; if (cur.length) { morceaux.push(cur); cur = []; } continue; }
+    if (cur.length) {
+      const px = cur[cur.length - st], py = cur[cur.length - st + 1];
+      if (distSeg2(cx, cy, px, py, x, y) < rl2) { touche = true; morceaux.push(cur); cur = []; }
+    }
+    for (let k = 0; k < st; k++) cur.push(p[i * st + k]);
+  }
+  if (cur.length) morceaux.push(cur);
+  if (!touche) return null;
+  return morceaux.filter(mc => mc.length > st).map(mc => {
+    const c = copie(el); c.id = nouvelId(); c.points = mc; return c;
+  });
+}
+function effacerAutour(sx, sy) {
+  const m = versMonde(sx, sy), r = GOMMES[etat.gommeIdx] / 2 / cam.z;
+  const cand = elements.filter(el => (!estMedia(el) || el.type === 'formule') && !(el._b.x1 < m.x - r || el._b.x0 > m.x + r || el._b.y1 < m.y - r || el._b.y0 > m.y + r));
+  for (const el of cand) {
+    let morceaux = null;
+    if (el.type === 'texte' || el.type === 'formule') {
+      const b = el._b, qx = borne(m.x, b.x0, b.x1), qy = borne(m.y, b.y0, b.y1);
+      if ((qx - m.x) ** 2 + (qy - m.y) ** 2 <= r * r) morceaux = [];
+    } else morceaux = couperTrait(el, m, r);
+    if (morceaux === null) continue;
+    const op = geste.op;
+    const t = maintenant();
+    retirer(el.id); selection.delete(el.id); supprimes.set(el.id, t);
+    if (geste.crees.has(el.id)) { op.ajouter.splice(op.ajouter.indexOf(el), 1); geste.crees.delete(el.id); }
+    else op.retirer.push(el);
+    for (const mc of morceaux) { mc.t = t; inserer(mc); op.ajouter.push(mc); geste.crees.add(mc.id); }
+    sceneSale = true;
+  }
+}
+
+
+/* =====================================================================
+   ÉTAPE 2 — PHOTOS ET PDF
+   Les fichiers importés sont copiés dans fichiers/ et référencés par
+   chemin relatif. Une image = un élément « image » ; un PDF = un élément
+   « pdf » par page (on peut déplacer chaque page et dessiner par-dessus).
+   pdf.js (lib/pdf.min.js + lib/pdf.worker.min.js) est chargé seulement au
+   premier PDF, en scripts classiques pour fonctionner depuis file://.
+   ===================================================================== */
+const estMedia = el => el.type === 'image' || el.type === 'pdf' || el.type === 'document' || el.type === 'vocal' || el.type === 'lien' || el.type === 'formule';
+const LARGEUR_PAGE_ECRAN = 650;      // largeur d'une page PDF à l'import, en px écran
+const MAX_PX_ENTIER = 2048;          // au-delà, on rend seulement la zone visible (tuile)
+const cacheImages = new Map();       // fichier → {etat, bmp, mini, msg}
+const cachePdf = new Map();          // fichier → {etat, doc, msg, promesse}
+const cachePages = new Map();        // "fichier#page" → {entier:{c, l}, tuile:{c, r, ppn}}
+let pagesVisibles = new Set();
+
+function message(txt, duree = 3500) {
+  const m = $('#message'); m.textContent = txt; m.style.display = txt ? 'block' : 'none';
+  clearTimeout(message._t); if (txt && duree) message._t = setTimeout(() => m.style.display = 'none', duree);
+}
+
+// --- Chargement de pdf.js à la demande ---
+let promessePdfjs = null;
+function chargerScript(src) {
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('introuvable : ' + src)); document.head.appendChild(s); });
+}
+function chargerPdfjs() {
+  if (!promessePdfjs) promessePdfjs = (async () => {
+    await chargerScript('lib/pdf.min.js');
+    await chargerScript('lib/pdf.worker.min.js');   // « faux worker » : fonctionne sans serveur
+    return window.pdfjsLib;
+  })();
+  return promessePdfjs;
+}
+async function ouvrirPdf(fichier, blob) {
+  let ent = cachePdf.get(fichier);
+  if (ent) return ent.promesse;
+  ent = { etat: 'chargement' }; cachePdf.set(fichier, ent);
+  ent.promesse = (async () => {
+    try {
+      const lib = await chargerPdfjs();
+      if (!blob) blob = await stockage.lireBlob(fichier);
+      if (!blob) throw new Error('fichier introuvable');
+      ent.blob = blob;
+      ent.doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false }).promise;
+      ent.etat = 'ok';
+    } catch (err) { ent.etat = 'erreur'; ent.msg = err.message; console.warn(err); }
+    sceneSale = true; demanderRendu();
+    return ent;
+  })();
+  return ent.promesse;
+}
+async function chargerImage(fichier, blob) {
+  if (cacheImages.has(fichier)) return cacheImages.get(fichier);
+  const ent = { etat: 'chargement' }; cacheImages.set(fichier, ent);
+  try {
+    if (!blob) blob = await stockage.lireBlob(fichier);
+    if (!blob) throw new Error('fichier introuvable');
+    ent.bmp = await createImageBitmap(blob);
+    if (ent.bmp.width > 1024) ent.mini = await createImageBitmap(ent.bmp, { resizeWidth: 1024, resizeQuality: 'high' });
+    ent.etat = 'ok';
+  } catch (err) {
+    ent.etat = 'erreur';
+    ent.msg = /heic|heif/i.test(fichier) ? 'format HEIC non lu par le navigateur' : err.message;
+    console.warn(err);
+  }
+  sceneSale = true; demanderRendu();
+  return ent;
+}
+
+// --- File de rendu des pages PDF (une à la fois, pages visibles d'abord) ---
+const attenteRendu = new Map();      // cle → tâche
+let renduPdfActif = false;
+function demanderRenduPage(cle, tache) { attenteRendu.set(cle + '|' + tache.type, tache); if (!renduPdfActif) setTimeout(traiterRendus, 0); }
+async function traiterRendus() {
+  if (renduPdfActif) return;
+  renduPdfActif = true;
+  while (attenteRendu.size) {
+    let choix = null;
+    for (const [k, t] of attenteRendu) { if (pagesVisibles.has(t.cle)) { choix = k; break; } }
+    if (!choix) { attenteRendu.clear(); break; }   // plus rien de visible : on oublie
+    const t = attenteRendu.get(choix); attenteRendu.delete(choix);
+    try {
+      const ent = cachePdf.get(t.fichier); if (!ent || ent.etat !== 'ok') continue;
+      const page = await ent.doc.getPage(t.page);
+      const v1 = page.getViewport({ scale: 1 });
+      const c = document.createElement('canvas');
+      let vp;
+      if (t.type === 'entier') {
+        const s = t.largeur / v1.width;
+        vp = page.getViewport({ scale: s });
+        c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+      } else {
+        const s = t.ppn / v1.width, r = t.r;
+        vp = page.getViewport({ scale: s, offsetX: -r.x * v1.width * s, offsetY: -r.y * v1.height * s });
+        c.width = Math.ceil(r.w * v1.width * s); c.height = Math.ceil(r.h * v1.height * s);
+      }
+      const cc = c.getContext('2d'); cc.fillStyle = '#fff'; cc.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvasContext: cc, viewport: vp }).promise;
+      const p = cachePages.get(t.cle) || {}; cachePages.set(t.cle, p);
+      if (t.type === 'entier') p.entier = { c, l: c.width }; else p.tuile = { c, r: t.r, ppn: t.ppn };
+      sceneSale = true; demanderRendu();
+    } catch (err) { console.warn('Rendu PDF', err); }
+  }
+  renduPdfActif = false;
+}
+// Libère la mémoire des pages qui ne sont plus à l'écran.
+function nettoyerCachePages() {
+  let n = 0;
+  for (const [cle, p] of cachePages) {
+    if (pagesVisibles.has(cle)) continue;
+    delete p.tuile;
+    if (p.entier && ++n > 40) delete p.entier;
+  }
+}
+
+function placeholder(c, cx0, cy0, cx1, cy1, txt, erreur) {
+  c.fillStyle = erreur ? '#fff5f5' : '#f1f3f5'; c.fillRect(cx0, cy0, cx1 - cx0, cy1 - cy0);
+  c.strokeStyle = erreur ? '#ffa8a8' : '#dee2e6'; c.lineWidth = 1; c.strokeRect(cx0 + 0.5, cy0 + 0.5, cx1 - cx0 - 1, cy1 - cy0 - 1);
+  if (cx1 - cx0 > 80 && cy1 - cy0 > 24) {
+    c.fillStyle = erreur ? '#c92a2a' : '#868e96'; c.font = '13px ' + POLICE; c.textBaseline = 'middle';
+    c.fillText(txt, Math.max(cx0, 0) + 8, (Math.max(cy0, 0) + Math.min(cy1, H)) / 2, cx1 - cx0 - 16);
+  }
+}
+// Dessine la partie visible d'une source (image ou canvas) couvrant la région r (0..1) de l'élément.
+function dessinerPortion(c, img, r, sx0, sy0, sw, sh, cx0, cy0, cx1, cy1) {
+  const ex0 = Math.max(cx0, sx0 + r.x * sw), ey0 = Math.max(cy0, sy0 + r.y * sh);
+  const ex1 = Math.min(cx1, sx0 + (r.x + r.w) * sw), ey1 = Math.min(cy1, sy0 + (r.y + r.h) * sh);
+  if (ex1 <= ex0 || ey1 <= ey0) return;
+  const iw = img.width, ih = img.height;
+  const u0 = ((ex0 - sx0) / sw - r.x) / r.w, u1 = ((ex1 - sx0) / sw - r.x) / r.w;
+  const v0 = ((ey0 - sy0) / sh - r.y) / r.h, v1 = ((ey1 - sy0) / sh - r.y) / r.h;
+  const a = u0 * iw, b = v0 * ih, w = Math.max((u1 - u0) * iw, 1e-3), h = Math.max((v1 - v0) * ih, 1e-3);
+  c.drawImage(img, a, b, w, h, ex0, ey0, ex1 - ex0, ey1 - ey0);
+}
+const REGION_ENTIERE = { x: 0, y: 0, w: 1, h: 1 };
+function dessinerMedia(c, el, dx, dy) {
+  const z = cam.z;
+  const sx0 = ((el.x - cam.x) + dx) * z + W / 2, sy0 = ((el.y - cam.y) + dy) * z + H / 2;
+  const sw = el.largeur * z, sh = el.hauteur * z;
+  const cx0 = Math.max(0, sx0), cy0 = Math.max(0, sy0), cx1 = Math.min(W, sx0 + sw), cy1 = Math.min(H, sy0 + sh);
+  if (cx1 <= cx0 || cy1 <= cy0) return;
+  if (sw < 2 && sh < 2) { c.fillStyle = '#ced4da'; c.fillRect(sx0, sy0, Math.max(sw, 1), Math.max(sh, 1)); return; }
+  if (el.type === 'image') {
+    const ent = cacheImages.get(el.fichier);
+    if (!ent) { chargerImage(el.fichier); placeholder(c, cx0, cy0, cx1, cy1, 'Chargement…'); return; }
+    if (ent.etat !== 'ok') { placeholder(c, cx0, cy0, cx1, cy1, ent.etat === 'erreur' ? '⚠ ' + el.fichier + ' : ' + ent.msg : 'Chargement…', ent.etat === 'erreur'); return; }
+    const img = ent.mini && sw * dpr < ent.mini.width * 1.2 ? ent.mini : ent.bmp;
+    dessinerPortion(c, img, REGION_ENTIERE, sx0, sy0, sw, sh, cx0, cy0, cx1, cy1);
+    return;
+  }
+  if (el.type === 'document') { dessinerDocument(c, el, sx0, sy0, sw, sh); return; }
+  if (el.type === 'vocal') { dessinerVocal(c, el, sx0, sy0, sw, sh); return; }
+  if (el.type === 'lien') { dessinerLien(c, el, sx0, sy0, sw, sh); return; }
+  if (el.type === 'formule') { dessinerFormule(c, el, sx0, sy0, sw, sh); return; }
+  // PDF
+  const cle = el.fichier + '#' + el.page;
+  pagesVisibles.add(cle);
+  if (sw > 30) { c.fillStyle = 'rgba(0,0,0,.08)'; c.fillRect(sx0 + 2, sy0 + 3, sw, sh); }   // petite ombre
+  if (sw > 120 && sy0 > 14) { c.font = '12px ' + POLICE; c.textBaseline = 'alphabetic'; c.fillStyle = '#868e96'; c.fillText(`p. ${el.page}`, Math.max(sx0, 4), sy0 - 5); }
+  const ent = cachePdf.get(el.fichier);
+  if (!ent) ouvrirPdf(el.fichier);
+  if (!ent || ent.etat !== 'ok') {
+    placeholder(c, cx0, cy0, cx1, cy1, ent && ent.etat === 'erreur' ? '⚠ ' + el.fichier + ' : ' + ent.msg : `Chargement de la page ${el.page}…`, ent && ent.etat === 'erreur');
+    return;
+  }
+  const p = cachePages.get(cle) || {};
+  const besoin = sw * dpr;                           // pixels voulus pour la largeur de la page
+  // 1) Page entière (jusqu'à 2048 px de large)
+  const voulu = Math.min(MAX_PX_ENTIER, Math.max(256, Math.pow(2, Math.ceil(Math.log2(Math.max(besoin, 1))))));
+  if (!p.entier || (p.entier.l < voulu * 0.7) || (besoin < MAX_PX_ENTIER && p.entier.l > voulu * 2.5))
+    demanderRenduPage(cle, { cle, type: 'entier', fichier: el.fichier, page: el.page, largeur: voulu });
+  if (p.entier) dessinerPortion(c, p.entier.c, REGION_ENTIERE, sx0, sy0, sw, sh, cx0, cy0, cx1, cy1);
+  else placeholder(c, cx0, cy0, cx1, cy1, `Page ${el.page}…`);
+  // 2) Zoom profond : tuile nette de la zone visible
+  if (besoin > MAX_PX_ENTIER * 1.1) {
+    const vis = { x: (cx0 - sx0) / sw, y: (cy0 - sy0) / sh, w: (cx1 - cx0) / sw, h: (cy1 - cy0) / sh };
+    const t = p.tuile;
+    const couvre = t && t.r.x <= vis.x + 1e-12 && t.r.y <= vis.y + 1e-12 && t.r.x + t.r.w >= vis.x + vis.w - 1e-12 && t.r.y + t.r.h >= vis.y + vis.h - 1e-12;
+    const bonneEchelle = t && t.ppn > besoin / 1.6 && t.ppn < besoin * 1.6;
+    if (t && bonneEchelle) dessinerPortion(c, t.c, t.r, sx0, sy0, sw, sh, cx0, cy0, cx1, cy1);
+    if (!couvre || !bonneEchelle) {
+      clearTimeout(dessinerMedia._t);
+      dessinerMedia._t = setTimeout(() => {
+        const m = 0.25, r = { x: Math.max(0, vis.x - vis.w * m), y: Math.max(0, vis.y - vis.h * m) };
+        r.w = Math.min(1, vis.x + vis.w * (1 + m)) - r.x; r.h = Math.min(1, vis.y + vis.h * (1 + m)) - r.y;
+        demanderRenduPage(cle, { cle, type: 'tuile', fichier: el.fichier, page: el.page, r, ppn: Math.min(besoin, 1e7) });
+      }, 150);
+    }
+  }
+}
+
+// --- Import (glisser-déposer, bouton, coller) ---
+function nomSur(nom) {
+  const i = nom.lastIndexOf('.'), base = i > 0 ? nom.slice(0, i) : nom, ext = i > 0 ? nom.slice(i).toLowerCase() : '';
+  const propre = base.normalize('NFC').replace(/[\\/:*?"<>|#%&{}$!'`@+=]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'fichier';
+  return [propre, ext];
+}
+async function copierDansFichiers(f) {
+  const d = new Date(), z = n => String(n).padStart(2, '0');
+  const [base, ext0] = nomSur(f.name || 'image');
+  const ext = ext0 || (f.type === 'application/pdf' ? '.pdf' : '.' + (f.type.split('/')[1] || 'png'));
+  const prefixe = `fichiers/${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}_${base}`;
+  let chemin = prefixe + ext, n = 2;
+  while (await stockage.existe(chemin)) chemin = `${prefixe} (${n++})${ext}`;
+  await stockage.ecrire(chemin, f);
+  return chemin;
+}
+function typeDeFichier(f) {
+  if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) return 'pdf';
+  if (f.type.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|svg|heic|heif|avif)$/i.test(f.name)) return 'image';
+  return null;
+}
+async function importerFichiers(liste, sx, sy) {
+  if (!stockage || lectureSeule) return;
+  if (edition) terminerEdition();
+  let fichiers = [...liste].filter(f => { if (typeDeFichier(f)) return true; message(`« ${f.name} » : seuls les photos et les PDF sont acceptés pour l'instant.`); return false; });
+  if (!fichiers.length) return;
+  const pdfs = fichiers.filter(f => typeDeFichier(f) === 'pdf');
+  let mode = null;
+  if (pdfs.length) {
+    mode = await choisirModePdf(pdfs.map(f => f.name));
+    if (!mode) { fichiers = fichiers.filter(f => typeDeFichier(f) !== 'pdf'); if (!fichiers.length) return; }
+  }
+  const z = cam.z, ecart = 24 / z;
+  let pos = versMonde(sx, sy);
+  const ajout = [];
+  for (const f of fichiers) {
+    try {
+      message(`Import de « ${f.name} »…`, 0);
+      const chemin = await copierDansFichiers(f);
+      if (typeDeFichier(f) === 'image') {
+        const ent = await chargerImage(chemin, f);
+        let lw = 400, lh = 300;
+        if (ent.etat === 'ok') {
+          const k = Math.min(1, (W * 0.6) / ent.bmp.width, (H * 0.6) / ent.bmp.height);
+          lw = ent.bmp.width * k; lh = ent.bmp.height * k;
+        } else message(`⚠ « ${f.name} » copié, mais l'image n'a pas pu être lue (${ent.msg}).`, 6000);
+        ajout.push({ id: nouvelId(), type: 'image', ordre: prochainOrdre++, x: pos.x, y: pos.y, largeur: lw / z, hauteur: lh / z, fichier: chemin, nom: f.name });
+        pos = { x: pos.x + lw / z + ecart, y: pos.y };
+      } else {
+        const ent = await ouvrirPdf(chemin, f);
+        if (ent.etat !== 'ok') { message(`⚠ PDF illisible : ${ent.msg}`, 6000); continue; }
+        // Toujours la carte cliquable…
+        const lw = 220, lh = 300;
+        ajout.push({ id: nouvelId(), type: 'document', ordre: prochainOrdre++, x: pos.x, y: pos.y, largeur: lw / z, hauteur: lh / z, fichier: chemin, nom: f.name, pages: ent.doc.numPages });
+        pos = { x: pos.x + lw / z + ecart, y: pos.y };
+        if (mode === 'document') continue;
+        // … plus les pages choisies, à droite de la carte.
+        const choisies = await demanderPages(f.name, ent.doc.numPages);
+        if (!choisies || !choisies.length) continue;
+        message(`Import de « ${f.name} »…`, 0);
+        const larg = LARGEUR_PAGE_ECRAN / z;
+        let y = pos.y;
+        for (const n of choisies) {
+          const v = (await ent.doc.getPage(n)).getViewport({ scale: 1 });
+          const haut = larg * v.height / v.width;
+          ajout.push({ id: nouvelId(), type: 'pdf', ordre: prochainOrdre++, x: pos.x, y, largeur: larg, hauteur: haut, fichier: chemin, page: n, nom: f.name });
+          y += haut + ecart;
+        }
+        pos = { x: pos.x + larg + ecart * 2, y: pos.y };
+      }
+    } catch (err) { console.error(err); message(`⚠ Import impossible de « ${f.name} » : ${err.message}`, 6000); }
+  }
+  if (!ajout.length) return;
+  // Centrer le groupe importé sur le point visé (pour un long PDF : le haut près du point).
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const el of ajout) { x0 = Math.min(x0, el.x); y0 = Math.min(y0, el.y); x1 = Math.max(x1, el.x + el.largeur); y1 = Math.max(y1, el.y + el.hauteur); }
+  const cible = versMonde(sx, sy), ddx = cible.x - (x0 + x1) / 2, ddy = cible.y - Math.min((y0 + y1) / 2, y0 + 0.35 * H / z);
+  for (const el of ajout) { el.x += ddx; el.y += ddy; calculerBoite(el); }
+  executer({ retirer: [], ajouter: ajout });
+  choisirOutil('selection');
+  selection = new Set(ajout.map(el => el.id)); majBoutons(); demanderRendu();
+  message(ajout.length > 1 && ajout.every(el => el.type === 'pdf') ? `PDF importé : ${ajout.length} pages.` : 'Importé ✓', 2500);
+}
+window.addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+window.addEventListener('drop', e => {
+  if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+  e.preventDefault(); importerFichiers(e.dataTransfer.files, e.clientX, e.clientY);
+});
+document.addEventListener('paste', e => {
+  if (document.activeElement === ta) return;
+  const fs = e.clipboardData ? [...e.clipboardData.files] : [];
+  if (fs.length) { e.preventDefault(); importerFichiers(fs, (souris || { x: W / 2 }).x, (souris || { y: H / 2 }).y); }
+});
+const entreeFichier = document.createElement('input');
+entreeFichier.type = 'file'; entreeFichier.multiple = true; entreeFichier.accept = 'image/*,application/pdf,.pdf';
+entreeFichier.addEventListener('change', () => { importerFichiers(entreeFichier.files, W / 2, H / 2); entreeFichier.value = ''; });
+function ouvrirImport() { entreeFichier.click(); }
+// Les annotations posées sur une page/photo bougent avec elle.
+function idsADeplacer() {
+  const ids = new Set(selection);
+  const medias = elementsSelectionnes().filter(estMedia);
+  if (medias.length) for (const el of elements) {
+    if (ids.has(el.id) || estMedia(el)) continue;
+    const b = el._b;
+    if (medias.some(m => m.ordre < el.ordre && b.x0 >= m._b.x0 && b.x1 <= m._b.x1 && b.y0 >= m._b.y0 && b.y1 <= m._b.y1)) ids.add(el.id);
+  }
+  return ids;
+}
+// Poignée de redimensionnement (une seule photo/page sélectionnée).
+function mediaSeul() { if (selection.size !== 1) return null; const el = parId.get([...selection][0]); return el && estMedia(el) ? el : null; }
+function surPoignee(p) {
+  const el = mediaSeul(); if (!el) return null;
+  const x = ecranX(el._b.x1), y = ecranY(el._b.y1);
+  return Math.abs(p.x - x) <= 12 && Math.abs(p.y - y) <= 12 ? el : null;
+}
+
+// --- PDF « document cliquable » : une carte (aperçu + nom) qui ouvre le PDF ---
+function rectArrondi(c, x, y, w, h, r) {
+  c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+function tronquer(c, txt, max) {
+  if (c.measureText(txt).width <= max) return txt;
+  let a = 0, b = txt.length;
+  while (a < b) { const m = (a + b + 1) >> 1; if (c.measureText(txt.slice(0, m) + '…').width <= max) a = m; else b = m - 1; }
+  return txt.slice(0, a) + '…';
+}
+const PART_BANDE = 0.2;   // bas de la carte = zone « Ouvrir »
+function dansZoneOuvrir(el, m) { return el.type === 'document' && m.y >= el.y + el.hauteur * (1 - PART_BANDE); }
+function dessinerDocument(c, el, sx0, sy0, sw, sh) {
+  if (sw < 24) { c.fillStyle = T.bordDoux; c.fillRect(sx0, sy0, Math.max(sw, 1), Math.max(sh, 1)); return; }
+  const r = Math.min(14, sw * 0.05), bande = sh * PART_BANDE;
+  c.save();
+  c.shadowColor = T.ombre; c.shadowBlur = Math.min(18, sw * 0.06); c.shadowOffsetY = 2;
+  c.fillStyle = T.surface; rectArrondi(c, sx0, sy0, sw, sh, r); c.fill();
+  c.restore();
+  c.save(); rectArrondi(c, sx0, sy0, sw, sh, r); c.clip();
+  // Aperçu de la 1re page
+  const mg = sw * 0.07, zx = sx0 + mg, zy = sy0 + mg, zw = sw - 2 * mg, zh = sh - bande - 1.5 * mg;
+  const ent = cachePdf.get(el.fichier);
+  if (!ent) ouvrirPdf(el.fichier);
+  let apercu = false;
+  if (ent && ent.etat === 'ok') {
+    const cle = el.fichier + '#1'; pagesVisibles.add(cle);
+    const p = cachePages.get(cle);
+    const voulu = Math.min(1024, Math.max(128, Math.pow(2, Math.ceil(Math.log2(Math.max(zw * dpr, 1))))));
+    if (!p || !p.entier || p.entier.l < voulu * 0.7) demanderRenduPage(cle, { cle, type: 'entier', fichier: el.fichier, page: 1, largeur: voulu });
+    if (p && p.entier) {
+      const img = p.entier.c, k = Math.min(zw / img.width, zh / img.height);
+      const w = img.width * k, h = img.height * k, x = zx + (zw - w) / 2;
+      c.strokeStyle = T.bordDoux; c.lineWidth = 1; c.strokeRect(x, zy, w, h);
+      dessinerPortion(c, img, REGION_ENTIERE, x, zy, w, h, Math.max(0, x), Math.max(0, zy), Math.min(W, x + w), Math.min(H, zy + h));
+      apercu = true;
+    }
+  }
+  if (!apercu) {
+    c.fillStyle = ent && ent.etat === 'erreur' ? T.rougeFond : T.attente; c.fillRect(zx, zy, zw, zh);
+    if (zh > 20) { c.font = Math.min(zh, zw) * 0.4 + 'px ' + POLICE; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = T.doux; c.fillText(ent && ent.etat === 'erreur' ? '⚠' : '📄', zx + zw / 2, zy + zh / 2); c.textAlign = 'left'; }
+  }
+  // Bande du bas : nom + « Ouvrir »
+  const by = sy0 + sh - bande;
+  c.fillStyle = T.bande; c.fillRect(sx0, by, sw, bande);
+  c.strokeStyle = T.bordDoux; c.beginPath(); c.moveTo(sx0, by); c.lineTo(sx0 + sw, by); c.stroke();
+  if (bande > 10) {
+    const t1 = bande * 0.3, t2 = bande * 0.25;
+    c.textBaseline = 'alphabetic'; c.fillStyle = T.texte; c.font = `600 ${t1}px ${POLICE}`;
+    c.fillText(tronquer(c, el.nom || el.fichier, sw - 2 * mg), sx0 + mg, by + bande * 0.43);
+    c.font = `${t2}px ${POLICE}`; c.fillStyle = T.doux;
+    c.fillText(el.pages ? `${el.pages} page${el.pages > 1 ? 's' : ''}` : 'PDF', sx0 + mg, by + bande * 0.8);
+    c.fillStyle = '#1971c2'; c.font = `600 ${t2}px ${POLICE}`; c.textAlign = 'right';
+    c.fillText('Ouvrir ↗', sx0 + sw - mg, by + bande * 0.8); c.textAlign = 'left';
+  }
+  c.restore();
+  c.strokeStyle = T.bord; c.lineWidth = 1; rectArrondi(c, sx0 + 0.5, sy0 + 0.5, sw - 1, sh - 1, r); c.stroke();
+}
+// Ouvre le PDF dans un nouvel onglet (lecteur PDF du navigateur).
+function ouvrirDocument(el, page) {
+  const ent = cachePdf.get(el.fichier), frag = page ? '#page=' + page : '';
+  if (ent && ent.blob) { window.open(URL.createObjectURL(new Blob([ent.blob], { type: 'application/pdf' })) + frag, '_blank'); return; }
+  const w = window.open('', '_blank');   // ouvert tout de suite, sinon le navigateur bloque la fenêtre
+  (async () => {
+    const b = await stockage.lireBlob(el.fichier);
+    if (!b) { if (w) w.close(); message('⚠ Fichier introuvable : ' + el.fichier, 6000); return; }
+    const u = URL.createObjectURL(new Blob([b], { type: 'application/pdf' })) + frag;
+    if (w) w.location.href = u; else window.open(u, '_blank');
+  })();
+}
+// « 1-3, 5, 8- » → [1, 2, 3, 5, 8, 9, …] ; null si invalide.
+function lirePages(txt, total) {
+  const res = new Set(), t = txt.trim().toLowerCase();
+  if (!t || t === 'toutes' || t === 'tout') { for (let i = 1; i <= total; i++) res.add(i); return [...res]; }
+  for (const morceau of t.split(/[,;\s]+/).filter(Boolean)) {
+    const m = morceau.match(/^(\d*)\s*[-–à]\s*(\d*)$/), seul = morceau.match(/^\d+$/);
+    let a, b;
+    if (seul) a = b = +morceau;
+    else if (m && (m[1] || m[2])) { a = m[1] ? +m[1] : 1; b = m[2] ? +m[2] : total; }
+    else return null;
+    if (a < 1 || b > total || a > b) return null;
+    for (let i = a; i <= b; i++) res.add(i);
+  }
+  return [...res].sort((x, y) => x - y);
+}
+function demanderPages(nom, total) {
+  message('');
+  return new Promise(res => {
+    const d = $('#choix');
+    d.innerHTML = `<div class="carte"><h2>Quelles pages de « ${nom.replace(/</g, '&lt;')} » mettre sur le tableau ?</h2>
+      <p style="margin:0 0 8px;color:#495057">Le document compte <b>${total} page${total > 1 ? 's' : ''}</b>. Exemples : <code>1-3, 5</code> ou <code>10-</code> (de la 10 à la fin).</p>
+      <input id="champPages" value="1-${total}" autocomplete="off" style="font:inherit;font-size:18px;width:100%;padding:10px 12px;border:2px solid #ced4da;border-radius:10px;margin-bottom:6px">
+      <p id="errPages" style="margin:0 0 10px;color:#c92a2a;min-height:1.2em;font-size:13px"></p>
+      <div class="boutons">
+        <button data-m="ok">✓ Ajouter ces pages</button>
+        <button data-m="toutes" class="second">Toutes les pages (${total})</button>
+        <button data-m="" class="second">Seulement la carte cliquable</button>
+      </div></div>`;
+    d.style.display = 'flex';
+    const champ = $('#champPages'); setTimeout(() => { champ.focus(); champ.select(); }, 0);
+    const fin = v => { d.style.display = 'none'; res(v); };
+    const valider = () => { const l = lirePages(champ.value, total); if (l) fin(l); else $('#errPages').textContent = `Je ne comprends pas « ${champ.value} » (pages de 1 à ${total}).`; };
+    champ.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') valider(); if (e.key === 'Escape') fin(null); });
+    d.querySelector('[data-m=ok]').onclick = valider;
+    d.querySelector('[data-m=toutes]').onclick = () => fin(lirePages('', total));
+    d.querySelector('[data-m=""]').onclick = () => fin(null);
+  });
+}
+function choisirModePdf(noms) {
+  return new Promise(res => {
+    const d = $('#choix');
+    d.innerHTML = `<div class="carte"><h2>Comment ajouter ${noms.length > 1 ? `ces ${noms.length} PDF` : `« ${noms[0].replace(/</g, '&lt;')} »`} ?</h2>
+      <div class="boutons">
+        <button data-m="document">📄 Comme document cliquable<small>Une carte sur le tableau ; un clic sur « Ouvrir » affiche le PDF</small></button>
+        <button data-m="pages">📑 Document + pages choisies sur le tableau<small>La carte cliquable, plus les pages que tu choisis, pour annoter dessus</small></button>
+        <button data-m="" class="second">Annuler</button>
+      </div></div>`;
+    d.style.display = 'flex';
+    const esc = e => { if (e.key === 'Escape') { e.stopPropagation(); fin(null); } };
+    const fin = m => { d.style.display = 'none'; window.removeEventListener('keydown', esc, true); res(m); };
+    d.querySelectorAll('button').forEach(b => b.onclick = () => fin(b.dataset.m || null));
+    window.addEventListener('keydown', esc, true);
+  });
+}
+
+
+/* =====================================================================
+   ÉTAPE 3 — VOCAUX
+   Outil « Vocal » : un clic sur le tableau lance l'enregistrement à cet
+   endroit ; un 2e clic (ou « Arrêter », ou Entrée) le termine. Le son est
+   enregistré dans fichiers/ ; l'élément « vocal » garde la durée et une
+   petite forme d'onde (48 barres) pour l'affichage.
+   ===================================================================== */
+const TYPES_AUDIO = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'];
+const TAILLE_VOCAL = { l: 280, h: 56 };   // px écran à la création
+const NB_BARRES = 48;
+let enreg = null;      // enregistrement en cours
+let lecture = null;    // lecture en cours : {id, audio, url}
+const cacheAudio = new Map();
+
+const fmtDuree = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function reduireOnde(niv, n) {
+  if (!niv.length) return new Array(n).fill(8);
+  const res = [];
+  for (let i = 0; i < n; i++) {
+    const a = Math.floor(i * niv.length / n), b = Math.max(a + 1, Math.floor((i + 1) * niv.length / n));
+    let m = 0; for (let j = a; j < b && j < niv.length; j++) m = Math.max(m, niv[j]);
+    res.push(m);
+  }
+  const max = Math.max(...res) || 1;
+  return res.map(v => Math.round(Math.max(0.08, Math.sqrt(v / max)) * 100));
+}
+
+async function demarrerVocal(m) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { message('⚠ Ce navigateur ne permet pas d\'enregistrer le son.', 6000); return; }
+  if (enreg) return;
+  enreg = { prepa: true };
+  let flux;
+  try { flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch (err) { enreg = null; message('⚠ Micro refusé ou introuvable (' + err.message + '). Autorise le micro dans la barre d\'adresse.', 7000); return; }
+  const type = TYPES_AUDIO.find(t => MediaRecorder.isTypeSupported(t)) || '';
+  const rec = new MediaRecorder(flux, type ? { mimeType: type, audioBitsPerSecond: 64000 } : {});
+  const morceaux = [];
+  rec.ondataavailable = e => { if (e.data && e.data.size) morceaux.push(e.data); };
+  const ac = new AudioContext(), an = ac.createAnalyser(); an.fftSize = 1024;
+  ac.createMediaStreamSource(flux).connect(an);
+  const buf = new Float32Array(an.fftSize);
+  enreg = { rec, flux, morceaux, ac, debut: performance.now(), x: m.x, y: m.y, z: cam.z, niveaux: [] };
+  enreg.minuterie = setInterval(() => {
+    an.getFloatTimeDomainData(buf);
+    let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+    enreg.niveaux.push(Math.sqrt(s / buf.length));
+    majPanneauVocal(); demanderRendu();
+  }, 50);
+  rec.start(1000);
+  majPanneauVocal();
+}
+async function arreterVocal(annuler) {
+  const e = enreg; if (!e || e.prepa) return;
+  enreg = null; clearInterval(e.minuterie); majPanneauVocal(); demanderRendu();
+  const fini = new Promise(r => { e.rec.onstop = r; });
+  try { e.rec.stop(); } catch (_) {}
+  await fini;
+  e.flux.getTracks().forEach(t => t.stop()); e.ac.close().catch(() => {});
+  if (annuler) { message('Enregistrement annulé.'); return; }
+  const duree = (performance.now() - e.debut) / 1000;
+  if (duree < 0.6 || !e.morceaux.length) { message('Enregistrement trop court : rien n\'a été gardé.'); return; }
+  try {
+    const type = e.rec.mimeType || 'audio/webm', ext = type.includes('mp4') ? '.m4a' : '.webm';
+    const d = new Date(), z = n => String(n).padStart(2, '0');
+    const nom = `vocal ${z(d.getHours())}h${z(d.getMinutes())}-${z(d.getSeconds())}${ext}`;
+    const fichier = new File([new Blob(e.morceaux, { type })], nom, { type });
+    const chemin = await copierDansFichiers(fichier);
+    cacheAudio.set(chemin, fichier);
+    const el = { id: nouvelId(), type: 'vocal', ordre: prochainOrdre++, x: e.x, y: e.y - TAILLE_VOCAL.h / 2 / e.z,
+                 largeur: TAILLE_VOCAL.l / e.z, hauteur: TAILLE_VOCAL.h / e.z, fichier: chemin, nom,
+                 duree: Math.round(duree * 10) / 10, onde: reduireOnde(e.niveaux, NB_BARRES) };
+    calculerBoite(el); executer({ retirer: [], ajouter: [el] });
+    message(`Vocal enregistré (${fmtDuree(duree)}) ✓`, 2500);
+  } catch (err) { console.error(err); message('⚠ Le vocal n\'a pas pu être enregistré : ' + err.message, 7000); }
+}
+function majPanneauVocal() {
+  const p = $('#panneauVocal');
+  if (!enreg || enreg.prepa) { p.style.display = 'none'; return; }
+  p.style.display = 'flex';
+  $('#tempsVocal').textContent = fmtDuree((performance.now() - enreg.debut) / 1000);
+  const n = enreg.niveaux, v = n.length ? n[n.length - 1] : 0;
+  $('#niveauVocal').style.width = Math.min(100, Math.sqrt(v) * 250) + '%';
+}
+
+// --- Lecture ---
+async function basculerLecture(el) {
+  if (lecture && lecture.id === el.id) {
+    if (lecture.audio.paused) lecture.audio.play().catch(() => {}); else lecture.audio.pause();
+    demanderRendu(); return;
+  }
+  arreterLecture();
+  let blob = cacheAudio.get(el.fichier);
+  if (!blob) { blob = await stockage.lireBlob(el.fichier); if (blob) cacheAudio.set(el.fichier, blob); }
+  if (!blob) { message('⚠ Fichier introuvable : ' + el.fichier, 6000); return; }
+  const url = URL.createObjectURL(blob), audio = new Audio(url);
+  lecture = { id: el.id, audio, url };
+  audio.onended = arreterLecture;
+  audio.play().catch(err => { message('⚠ Lecture impossible : ' + err.message, 6000); arreterLecture(); });
+  (function boucle() { if (!lecture || lecture.audio !== audio) return; sceneSale = true; demanderRendu(); requestAnimationFrame(boucle); })();
+}
+function arreterLecture() {
+  if (!lecture) return;
+  lecture.audio.pause(); URL.revokeObjectURL(lecture.url); lecture = null; sceneSale = true; demanderRendu();
+}
+// Zones de la bulle : bouton ▶ à gauche, forme d'onde au milieu (clic = aller à ce moment pendant la lecture).
+const dansZoneLecture = (el, m) => el.type === 'vocal' && m.x <= el.x + el.hauteur;
+function chercherDansVocal(el, m) {
+  if (!lecture || lecture.id !== el.id) return false;
+  const x0 = el.x + el.hauteur, x1 = el.x + el.largeur - el.hauteur * 2.4;
+  const f = (m.x - x0) / (x1 - x0); if (f < 0 || f > 1) return false;
+  try { lecture.audio.currentTime = f * el.duree; } catch (_) {}
+  if (lecture.audio.paused) lecture.audio.play().catch(() => {});
+  return true;
+}
+function dessinerPilule(c, sx0, sy0, sw, sh, o) {
+  if (sw < 16) { c.fillStyle = o.rouge ? '#ffa8a8' : '#a5d8ff'; c.fillRect(sx0, sy0, Math.max(sw, 1), Math.max(sh, 1)); return; }
+  const r = sh / 2;
+  c.save(); c.shadowColor = 'rgba(0,0,0,.15)'; c.shadowBlur = Math.min(12, sh * 0.2); c.shadowOffsetY = 1;
+  c.fillStyle = o.rouge ? T.rougeFond : T.surface; rectArrondi(c, sx0, sy0, sw, sh, r); c.fill(); c.restore();
+  c.strokeStyle = o.rouge ? '#ffa8a8' : T.bord; c.lineWidth = 1; rectArrondi(c, sx0 + 0.5, sy0 + 0.5, sw - 1, sh - 1, r); c.stroke();
+  // Bouton
+  const d = sh * 0.72, cx = sx0 + sh * 0.14 + d / 2, cy = sy0 + sh / 2;
+  c.fillStyle = o.rouge ? '#e03131' : '#1971c2'; c.beginPath(); c.arc(cx, cy, d / 2, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#fff';
+  if (o.rouge) { const q = d * 0.3; c.fillRect(cx - q / 2, cy - q / 2, q, q); }
+  else if (o.joue) { const q = d * 0.34; c.fillRect(cx - q / 2, cy - q / 2, q * 0.35, q); c.fillRect(cx + q * 0.15, cy - q / 2, q * 0.35, q); }
+  else { const q = d * 0.36; c.beginPath(); c.moveTo(cx - q * 0.4, cy - q / 2); c.lineTo(cx + q * 0.55, cy); c.lineTo(cx - q * 0.4, cy + q / 2); c.closePath(); c.fill(); }
+  // Forme d'onde (on garde la place du texte de durée à droite)
+  c.font = `${o.rouge ? 600 : 500} ${sh * 0.27}px ${POLICE}`;
+  const lt = sh > 14 ? c.measureText(o.texte).width : 0;
+  const x0 = sx0 + sh, x1 = sx0 + sw - sh * 0.3 - lt - sh * 0.2, n = o.onde.length, bw = (x1 - x0) / n;
+  if (bw > 0.3) for (let i = 0; i < n; i++) {
+    const h = Math.max(2, o.onde[i] / 100 * sh * 0.62);
+    c.fillStyle = o.rouge ? '#ff8787' : (i + 0.5) / n <= o.prog ? '#1971c2' : T.ondeReste;
+    c.fillRect(x0 + i * bw + bw * 0.2, cy - h / 2, Math.max(bw * 0.6, 0.5), h);
+  }
+  // Durée
+  if (sh > 14) {
+    c.font = `${o.rouge ? 600 : 500} ${sh * 0.27}px ${POLICE}`; c.textAlign = 'right'; c.textBaseline = 'middle';
+    c.fillStyle = o.rouge ? '#ff6b6b' : T.texte2; c.fillText(o.texte, sx0 + sw - sh * 0.3, cy); c.textAlign = 'left';
+  }
+}
+function dessinerVocal(c, el, sx0, sy0, sw, sh) {
+  const joue = lecture && lecture.id === el.id;
+  const t = joue ? lecture.audio.currentTime : 0;
+  dessinerPilule(c, sx0, sy0, sw, sh, {
+    onde: el.onde || new Array(NB_BARRES).fill(30), prog: joue ? t / el.duree : 0, joue: joue && !lecture.audio.paused,
+    texte: joue ? `${fmtDuree(t)} / ${fmtDuree(el.duree)}` : fmtDuree(el.duree)
+  });
+}
+function dessinerEnregistrement(c) {
+  if (!enreg || enreg.prepa) return;
+  const k = cam.z / enreg.z, sw = TAILLE_VOCAL.l * k, sh = TAILLE_VOCAL.h * k;
+  const niv = enreg.niveaux.slice(-NB_BARRES * 2);
+  dessinerPilule(c, ecranX(enreg.x), ecranY(enreg.y) - sh / 2, sw, sh, {
+    rouge: true, onde: reduireOnde(niv.length >= 4 ? niv : [0], NB_BARRES).map((v, i) => niv.length ? v : 8),
+    texte: '● ' + fmtDuree((performance.now() - enreg.debut) / 1000)
+  });
+}
+
+
+/* =====================================================================
+   ÉTAPE 4 — SIGNETS
+   Un signet = élément « signet » {nom, x, y, zoom} (invisible sur le
+   tableau, listé dans la barre latérale). Comme les autres éléments, il
+   a un t : fusion entre appareils et annuler/rétablir fonctionnent.
+   Un « lien » = bouton posé sur le tableau qui amène à un signet.
+   ===================================================================== */
+const signetsM = new Map();                       // id → signet
+const listeSignets = () => [...signetsM.values()].sort((a, b) => a.ordre - b.ordre);
+let anim = null;
+function arreterAnim() { if (anim) { cancelAnimationFrame(anim); anim = null; } }
+// Vol animé vers (x, y, z). La position suit le changement d'échelle (1/z),
+// pour que la cible reste à l'écran pendant qu'on zoome ou dézoome.
+function allerVers(x, y, z, duree = 700) {
+  arreterAnim();
+  z = borne(z, ZOOM_MIN, ZOOM_MAX);
+  const a = { ...cam }, t0 = performance.now(), la = Math.log(a.z), lb = Math.log(z);
+  const ia = 1 / a.z, ib = 1 / z, viaEchelle = Math.abs(lb - la) > 0.05;
+  function pas() {
+    const t = Math.min(1, (performance.now() - t0) / duree), e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    cam.z = Math.exp(la + (lb - la) * e);
+    const w = viaEchelle ? (1 / cam.z - ia) / (ib - ia) : e;
+    cam.x = a.x + (x - a.x) * w; cam.y = a.y + (y - a.y) * w;
+    if (t >= 1) { cam.x = x; cam.y = y; cam.z = z; anim = null; } else anim = requestAnimationFrame(pas);
+    vueModifiee();
+  }
+  anim = requestAnimationFrame(pas);
+}
+function allerVersSignet(id) {
+  const sg = signetsM.get(id);
+  if (!sg) { message('Ce signet a été supprimé.'); return; }
+  allerVers(sg.x, sg.y, sg.zoom);
+}
+function ajouterSignet() {
+  if (lectureSeule) return;
+  if (edition) terminerEdition();
+  const sg = { id: nouvelId(), type: 'signet', ordre: prochainOrdre++, nom: `Signet ${signetsM.size + 1}`, x: cam.x, y: cam.y, zoom: cam.z };
+  executer({ retirer: [], ajouter: [sg] });
+  ouvrirPanneauSignets(true);
+  renommerSignet(sg.id);
+}
+function modifierSignet(id, fn) {
+  const sg = signetsM.get(id); if (!sg) return;
+  const c = copie(sg); fn(c); executer({ retirer: [sg], ajouter: [c] });
+}
+function supprimerSignet(id) {
+  const sg = signetsM.get(id); if (!sg) return;
+  const liens = elements.filter(el => el.type === 'lien' && el.signet === id);
+  executer({ retirer: [sg, ...liens], ajouter: [] });
+  message(`Signet « ${sg.nom} » supprimé${liens.length ? ' (et son bouton sur le tableau)' : ''}. Ctrl+Z pour annuler.`);
+}
+function poserLien(id) {
+  const sg = signetsM.get(id); if (!sg) return;
+  const h = 40;
+  ctxMesure.font = `600 ${h * 0.42}px ${POLICE}`;
+  const l = Math.min(360, ctxMesure.measureText('🔖 ' + sg.nom).width + h * 0.9);
+  const m = versMonde(W / 2 - l / 2, H / 2 - h / 2);
+  const el = { id: nouvelId(), type: 'lien', ordre: prochainOrdre++, x: m.x, y: m.y, largeur: l / cam.z, hauteur: h / cam.z, signet: id };
+  calculerBoite(el); executer({ retirer: [], ajouter: [el] });
+  choisirOutil('selection'); selection = new Set([el.id]); majBoutons(); demanderRendu();
+  message('Bouton posé au centre de l\'écran : glisse-le où tu veux. Un clic dessus t\'amène au signet.', 4500);
+}
+function dessinerLien(c, el, sx0, sy0, sw, sh) {
+  const sg = signetsM.get(el.signet), nom = sg ? sg.nom : 'Signet supprimé';
+  if (sw < 16) { c.fillStyle = '#a5d8ff'; c.fillRect(sx0, sy0, Math.max(sw, 1), Math.max(sh, 1)); return; }
+  const r = Math.min(sh / 2, sw / 2);
+  c.save(); c.shadowColor = 'rgba(0,0,0,.15)'; c.shadowBlur = Math.min(10, sh * 0.25); c.shadowOffsetY = 1;
+  c.fillStyle = sg ? T.lienFond : T.lienGris; rectArrondi(c, sx0, sy0, sw, sh, r); c.fill(); c.restore();
+  c.strokeStyle = sg ? '#74c0fc' : T.bord; c.lineWidth = 1.5; rectArrondi(c, sx0 + 0.75, sy0 + 0.75, sw - 1.5, sh - 1.5, r); c.stroke();
+  if (sh > 8) {
+    c.font = `600 ${sh * 0.42}px ${POLICE}`; c.textBaseline = 'middle'; c.fillStyle = sg ? T.lienTexte : T.doux;
+    c.fillText(tronquer(c, '🔖 ' + nom, sw - sh * 0.8), sx0 + sh * 0.4, sy0 + sh / 2 + sh * 0.02);
+  }
+}
+
+// --- Barre latérale ---
+const echapper = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+let signetEnRenommage = null;
+function ouvrirPanneauSignets(ouvert) {
+  if (ouvert && rechercheOuverte()) ouvrirRecherche(false);
+  $('#panneauSignets').classList.toggle('ouvert', ouvert);
+  if (boutons.signets) boutons.signets.classList.toggle('actif', ouvert);
+  try { localStorage.setItem('sb_signets', ouvert ? '1' : '0'); } catch (_) {}
+  majSignets();
+}
+const panneauOuvert = () => $('#panneauSignets').classList.contains('ouvert');
+function majSignets() {
+  if (boutons.signets) boutons.signets.querySelector('.lb').textContent = signetsM.size ? `Signets (${signetsM.size})` : 'Signets';
+  if (!panneauOuvert()) return;
+  const l = listeSignets(), div = $('#listeSignets');
+  if (!l.length) { div.innerHTML = `<p class="vide">Aucun signet pour l'instant.<br>Place-toi où tu veux (position et zoom), puis clique sur « Ajouter un signet ici ».</p>`; return; }
+  div.innerHTML = l.map(sg => `<div class="signet" data-id="${sg.id}">
+      ${signetEnRenommage === sg.id
+        ? `<input class="nomSignet" value="${echapper(sg.nom)}" maxlength="80">`
+        : `<button class="aller" title="Aller à ce signet">${echapper(sg.nom)}<small>zoom ${formatZoom(sg.zoom)}</small></button>`}
+      <button data-a="renommer" title="Renommer">✏️</button>
+      <button data-a="maj" title="Remplacer par la vue actuelle (position et zoom)">⟳</button>
+      <button data-a="poser" title="Poser un bouton vers ce signet sur le tableau">📌</button>
+      <button data-a="suppr" title="Supprimer ce signet">🗑️</button>
+    </div>`).join('');
+  const champ = div.querySelector('.nomSignet');
+  if (champ) {
+    setTimeout(() => { champ.focus(); champ.select(); }, 0);
+    const id = signetEnRenommage;
+    const valider = () => {
+      if (signetEnRenommage !== id) return;
+      signetEnRenommage = null;
+      const nom = champ.value.trim();
+      const sg = signetsM.get(id);
+      if (sg && nom && nom !== sg.nom) modifierSignet(id, c => c.nom = nom); else majSignets();
+      sceneSale = true; demanderRendu();
+    };
+    champ.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') valider(); if (e.key === 'Escape') { signetEnRenommage = null; majSignets(); } });
+    champ.addEventListener('blur', valider);
+  }
+}
+function renommerSignet(id) { signetEnRenommage = id; majSignets(); }
+function construirePanneauSignets() {
+  const p = $('#panneauSignets');
+  p.addEventListener('pointerdown', e => e.stopPropagation());
+  $('#bFermerSignets').onclick = () => ouvrirPanneauSignets(false);
+  $('#bAjouterSignet').onclick = ajouterSignet;
+  $('#listeSignets').addEventListener('click', e => {
+    const b = e.target.closest('button'), ligne = e.target.closest('.signet'); if (!b || !ligne) return;
+    const id = ligne.dataset.id;
+    if (b.classList.contains('aller')) allerVersSignet(id);
+    else if (b.dataset.a === 'renommer') renommerSignet(id);
+    else if (b.dataset.a === 'maj') { modifierSignet(id, c => { c.x = cam.x; c.y = cam.y; c.zoom = cam.z; }); message('Signet mis à jour avec la vue actuelle ✓', 2500); }
+    else if (b.dataset.a === 'poser') poserLien(id);
+    else if (b.dataset.a === 'suppr') supprimerSignet(id);
+  });
+  let ouvert = false; try { ouvert = localStorage.getItem('sb_signets') === '1'; } catch (_) {}
+  ouvrirPanneauSignets(ouvert);
+}
+
+/* =====================================================================
+   ÉTAPE 5 — FORMULES, RECHERCHE, MINI-CARTE
+   - Formules : élément « formule » {latex, taille, largeur, hauteur, couleur}.
+     Rendu par MathJax 3 (lib/mathjax/tex-svg.js, chargé au premier besoin)
+     en SVG pur (pas de police à charger), puis mis en cache en images de
+     64 à 4096 px ; au-delà, le SVG est dessiné directement (net à tout zoom).
+   - Recherche : textes, code des formules, noms de fichiers et de signets,
+     et texte des PDF (extrait avec pdf.js, gardé dans IndexedDB).
+   - Mini-carte : vue d'ensemble (contenu + vue actuelle), clic/glisser pour
+     se déplacer.
+   ===================================================================== */
+
+// ---------- Formules ----------
+let promesseMathJax = null, erreurMathJax = null;
+function chargerMathJax() {
+  if (!promesseMathJax) promesseMathJax = (async () => {
+    window.MathJax = {
+      loader: { load: [] },
+      startup: { typeset: false },
+      options: { enableMenu: false },
+      tex: {
+        packages: { '[-]': ['noundefined'] },          // commande inconnue = vraie erreur (affichée en français)
+        macros: { R: '\\mathbb{R}', N: '\\mathbb{N}', Z: '\\mathbb{Z}', Q: '\\mathbb{Q}', C: '\\mathbb{C}' }
+      },
+      svg: { fontCache: 'local' }
+    };
+    try { await chargerScript('lib/mathjax/tex-svg.js'); }
+    catch (_) { throw new Error('MathJax introuvable (dossier lib/mathjax manquant à côté de index.html)'); }
+    await MathJax.startup.promise;
+    return MathJax;
+  })().catch(err => { erreurMathJax = err.message; throw err; });
+  return promesseMathJax;
+}
+// Rend du LaTeX en <svg>. Lance une erreur (message MathJax) si la formule est invalide.
+async function rendreLatex(latex) {
+  const MJ = await chargerMathJax();
+  const noeud = await MJ.tex2svgPromise(latex, { display: true });
+  const svg = noeud.querySelector('svg');
+  const err = svg.querySelector('[data-mjx-error]');
+  if (err) throw new Error(err.getAttribute('data-mjx-error'));
+  const vb = (svg.getAttribute('viewBox') || '0 0 0 0').split(/[\s,]+/).map(Number);
+  return { svg, vb, vbW: Math.max(vb[2], 100), vbH: Math.max(vb[3], 100) };
+}
+const ERREURS_TEX = [
+  [/^Missing close brace/, 'Accolade fermante « } » manquante'],
+  [/^Extra close brace or missing open brace/, 'Accolade « } » en trop (ou « { » manquante)'],
+  [/^Extra open brace or missing close brace/, 'Accolade « { » en trop (ou « } » manquante)'],
+  [/^Undefined control sequence (.*)/, 'Commande inconnue : $1'],
+  [/^Missing argument for (.*)/, 'Argument manquant pour $1'],
+  [/^Misplaced &/, '« & » mal placé (il sert dans aligned, pmatrix, cases…)'],
+  [/^Missing \\right/, '\\left sans \\right correspondant'],
+  [/^Extra \\right/, '\\right sans \\left correspondant'],
+  [/^Double exponent/, 'Double exposant : utilise des accolades, ex. x^{a^b}'],
+  [/^Double subscripts/, 'Double indice : utilise des accolades, ex. x_{i_j}'],
+  [/^Unknown environment '(.*)'/, 'Environnement inconnu : $1'],
+  [/^Missing \\end\{(.*)\}/, '\\end{$1} manquant'],
+  [/^\\begin\{(.*)\} ended with \\end\{(.*)\}/, '\\begin{$1} fermé par \\end{$2}']
+];
+function traduireErreur(m) { for (const [re, fr] of ERREURS_TEX) if (re.test(m)) return m.replace(re, fr); return m; }
+
+const cacheFormules = new Map();   // "couleur|latex" → {etat, img, w, h, niveaux, msg}
+function formuleEnCache(latex, couleur) {
+  const cle = couleur + '|' + latex;
+  let ent = cacheFormules.get(cle);
+  if (ent) return ent;
+  ent = { etat: 'chargement', niveaux: new Map() }; cacheFormules.set(cle, ent);
+  (async () => {
+    try {
+      const r = await rendreLatex(latex);
+      const svg = r.svg;
+      ent.w = r.vbW / 10; ent.h = r.vbH / 10;            // taille « naturelle » : 1 em = 100 px
+      svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      svg.setAttribute('width', ent.w); svg.setAttribute('height', ent.h);
+      svg.removeAttribute('style'); svg.style.color = couleur;
+      svg.setAttribute('preserveAspectRatio', 'none');
+      ent.svg = svg; ent.vb = r.vb;
+      ent.img = await imageSvg(svg); ent.etat = 'ok';
+    } catch (err) { ent.etat = 'erreur'; ent.msg = traduireErreur(err.message); }
+    sceneSale = true; demanderRendu();
+  })();
+  return ent;
+}
+async function imageSvg(svg) {
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
+  const img = new Image(); img.src = url;
+  try { await img.decode(); } finally { URL.revokeObjectURL(url); }
+  return img;
+}
+function niveauFormule(ent, n) {
+  let niv = ent.niveaux.get(n);
+  if (!niv) {
+    niv = document.createElement('canvas'); niv.width = n; niv.height = Math.max(1, Math.round(n * ent.h / ent.w));
+    niv.getContext('2d').drawImage(ent.img, 0, 0, niv.width, niv.height);
+    ent.niveaux.set(n, niv);
+    if (ent.niveaux.size > 3) ent.niveaux.delete(ent.niveaux.keys().next().value);
+  }
+  return niv;
+}
+// Zoom profond : on redessine seulement la zone visible, en changeant le viewBox du SVG.
+async function tuileFormule(ent, r, ppn) {
+  const svg = ent.svg.cloneNode(true), [vx, vy, vw, vh] = ent.vb;
+  const pw = Math.max(1, Math.round(r.w * ppn)), ph = Math.max(1, Math.round(r.h * ppn * ent.h / ent.w));
+  svg.setAttribute('viewBox', `${vx + r.x * vw} ${vy + r.y * vh} ${r.w * vw} ${r.h * vh}`);
+  svg.setAttribute('width', pw); svg.setAttribute('height', ph);
+  const img = await imageSvg(svg);
+  const c = document.createElement('canvas'); c.width = pw; c.height = ph;
+  c.getContext('2d').drawImage(img, 0, 0, pw, ph);
+  ent.tuile = { c, r, ppn }; ent.tuileDemandee = null;
+  sceneSale = true; demanderRendu();
+}
+function dessinerFormule(c, el, sx0, sy0, sw, sh) {
+  if (sw < 3 && sh < 3) { c.fillStyle = encre(el.couleur); c.globalAlpha = 0.3; c.fillRect(sx0, sy0, Math.max(sw, 0.5), Math.max(sh, 0.5)); c.globalAlpha = 1; return; }
+  const ent = formuleEnCache(el.latex, encre(el.couleur));
+  if (ent.etat !== 'ok') {
+    c.save(); c.beginPath(); c.rect(sx0, sy0, sw, sh); c.clip();
+    const t = Math.max(6, Math.min(sh * 0.45, el.taille * cam.z * 0.7));
+    c.font = t + 'px Consolas, monospace'; c.textBaseline = 'middle';
+    c.fillStyle = ent.etat === 'erreur' ? '#c92a2a' : '#adb5bd';
+    c.fillText(ent.etat === 'erreur' ? '⚠ ' + el.latex : el.latex, sx0 + 2, sy0 + sh / 2);
+    c.restore(); return;
+  }
+  const besoin = sw * dpr;
+  if (besoin <= 4096) { c.drawImage(niveauFormule(ent, Math.max(64, Math.pow(2, Math.ceil(Math.log2(Math.max(besoin, 1)))))), sx0, sy0, sw, sh); return; }
+  const cx0 = Math.max(0, sx0), cy0 = Math.max(0, sy0), cx1 = Math.min(W, sx0 + sw), cy1 = Math.min(H, sy0 + sh);
+  const vis = { x: (cx0 - sx0) / sw, y: (cy0 - sy0) / sh, w: (cx1 - cx0) / sw, h: (cy1 - cy0) / sh };
+  const t = ent.tuile;
+  const couvre = t && t.r.x <= vis.x + 1e-12 && t.r.y <= vis.y + 1e-12 && t.r.x + t.r.w >= vis.x + vis.w - 1e-12 && t.r.y + t.r.h >= vis.y + vis.h - 1e-12;
+  const bonneEchelle = t && t.ppn > besoin / 1.6 && t.ppn < besoin * 1.6;
+  if (!couvre || !bonneEchelle) dessinerPortion(c, niveauFormule(ent, 4096), REGION_ENTIERE, sx0, sy0, sw, sh, cx0, cy0, cx1, cy1);   // en attendant : un peu flou
+  if (t && bonneEchelle) dessinerPortion(c, t.c, t.r, sx0, sy0, sw, sh, cx0, cy0, cx1, cy1);
+  if (!couvre || !bonneEchelle) {
+    clearTimeout(ent.tuileDemandee);
+    ent.tuileDemandee = setTimeout(() => {
+      const m = 0.25, r = { x: Math.max(0, vis.x - vis.w * m), y: Math.max(0, vis.y - vis.h * m) };
+      r.w = Math.min(1, vis.x + vis.w * (1 + m)) - r.x; r.h = Math.min(1, vis.y + vis.h * (1 + m)) - r.y;
+      tuileFormule(ent, r, besoin).catch(err => console.warn('Tuile de formule', err));
+    }, 120);
+  }
+}
+
+// --- Fenêtre d'édition ---
+const PALETTE = [
+  ['a⁄b', '\\frac{▮}{}', 'Fraction'], ['√', '\\sqrt{▮}', 'Racine carrée'], ['ⁿ√', '\\sqrt[n]{▮}', 'Racine n-ième'],
+  ['x²', '^{▮}', 'Exposant'], ['xᵢ', '_{▮}', 'Indice'], ['(ⁿₖ)', '\\binom{n}{k}', 'Coefficient binomial'], null,
+  ['∑', '\\sum_{i=1}^{n} ▮', 'Somme'], ['∏', '\\prod_{i=1}^{n} ▮', 'Produit'], ['∫', '\\int_{a}^{b} ▮ \\, dx', 'Intégrale'],
+  ['∬', '\\iint_{D} ▮ \\, dA', 'Intégrale double'], ['∮', '\\oint_{C} ▮', 'Intégrale de contour'], ['lim', '\\lim_{x \\to ▮}', 'Limite'],
+  ['d⁄dx', '\\frac{d▮}{dx}', 'Dérivée'], ['∂', '\\frac{\\partial ▮}{\\partial x}', 'Dérivée partielle'], ['∇', '\\nabla ', 'Nabla'], null,
+  ['( )', '\\left( ▮ \\right)', 'Parenthèses qui s\'ajustent'], ['| |', '\\left| ▮ \\right|', 'Valeur absolue'], ['‖ ‖', '\\left\\| ▮ \\right\\|', 'Norme'],
+  ['[▦]', '\\begin{pmatrix} ▮ & b \\\\ c & d \\end{pmatrix}', 'Matrice'], ['|▦|', '\\begin{vmatrix} ▮ & b \\\\ c & d \\end{vmatrix}', 'Déterminant'],
+  ['{ cas', '\\begin{cases} ▮ & \\text{si } x \\geq 0 \\\\  & \\text{sinon} \\end{cases}', 'Fonction par morceaux'],
+  ['≡ lignes', '\\begin{aligned} ▮ &= \\\\ &= \\end{aligned}', 'Plusieurs lignes alignées sur le « = »'], ['abc', '\\text{▮}', 'Texte normal dans la formule'], null,
+  ['α', '\\alpha '], ['β', '\\beta '], ['γ', '\\gamma '], ['δ', '\\delta '], ['ε', '\\varepsilon '], ['θ', '\\theta '], ['λ', '\\lambda '],
+  ['μ', '\\mu '], ['π', '\\pi '], ['σ', '\\sigma '], ['φ', '\\varphi '], ['ω', '\\omega '], ['Δ', '\\Delta '], ['Σ', '\\Sigma '], ['Ω', '\\Omega '], null,
+  ['∞', '\\infty '], ['≤', '\\leq '], ['≥', '\\geq '], ['≠', '\\neq '], ['≈', '\\approx '], ['≡', '\\equiv '], ['±', '\\pm '], ['×', '\\times '], ['·', '\\cdot '], null,
+  ['∈', '\\in '], ['∉', '\\notin '], ['⊂', '\\subset '], ['⊆', '\\subseteq '], ['∪', '\\cup '], ['∩', '\\cap '], ['∅', '\\emptyset '],
+  ['∀', '\\forall '], ['∃', '\\exists '], ['¬', '\\neg '], ['∧', '\\land '], ['∨', '\\lor '], null,
+  ['→', '\\to '], ['⇒', '\\Rightarrow '], ['⇔', '\\Leftrightarrow '], ['↦', '\\mapsto '],
+  ['ℝ', '\\mathbb{R}'], ['ℕ', '\\mathbb{N}'], ['ℤ', '\\mathbb{Z}'], ['ℚ', '\\mathbb{Q}'], ['ℂ', '\\mathbb{C}'],
+  ['x⃗', '\\vec{▮}', 'Vecteur'], ['x̄', '\\overline{▮}', 'Barre'], ['x̂', '\\hat{▮}', 'Chapeau']
+];
+let edFormule = null;   // {el|null, m}
+function ouvrirFormule(el, m) {
+  if (lectureSeule) return;
+  if (edition) terminerEdition();
+  annulerGeste();
+  edFormule = { el: el || null, m: m || null };
+  const champ = $('#champFormule'); champ.value = el ? el.latex : '';
+  $('#fenFormule h2').textContent = el ? '∑ Modifier la formule' : '∑ Nouvelle formule';
+  $('#bValiderFormule').textContent = el ? '✓ Enregistrer' : '✓ Placer la formule';
+  $('#fenFormule').style.display = 'flex'; edFormule.ouvert = performance.now();
+  majApercuFormule();
+  setTimeout(() => { champ.focus(); champ.setSelectionRange(champ.value.length, champ.value.length); }, 0);
+}
+function fermerFormule() { $('#fenFormule').style.display = 'none'; edFormule = null; }
+let numApercu = 0, minuterieApercu = null;
+async function majApercuFormule() {
+  const n = ++numApercu, latex = $('#champFormule').value.trim(), ap = $('#apercuFormule'), err = $('#errFormule');
+  if (!latex) { ap.innerHTML = '<span class="attente">L\'aperçu s\'affichera ici.</span>'; err.textContent = ''; return; }
+  if (!window.MathJax || !MathJax.tex2svgPromise) ap.innerHTML = '<span class="attente">Chargement de MathJax…</span>';
+  try {
+    const r = await rendreLatex(latex);
+    if (n !== numApercu) return;
+    ap.replaceChildren(r.svg); err.textContent = '';
+  } catch (e) { if (n === numApercu) { err.textContent = '⚠ ' + traduireErreur(e.message); if (erreurMathJax) ap.innerHTML = ''; } }
+}
+async function validerFormule() {
+  if (!edFormule) return;
+  const ed = edFormule, latex = $('#champFormule').value.trim();
+  const el = ed.el ? parId.get(ed.el.id) : null;
+  if (!latex) { fermerFormule(); if (el) executer({ retirer: [el], ajouter: [] }); return; }
+  let r;
+  try { r = await rendreLatex(latex); }
+  catch (e) { $('#errFormule').textContent = '⚠ ' + traduireErreur(e.message) + ' — corrige la formule avant de la placer.'; return; }
+  if (edFormule !== ed) return;
+  fermerFormule();
+  const taille = el ? el.taille : TAILLES_TEXTE[etat.tailleTexte] * 1.15 / cam.z;
+  const largeur = r.vbW / 1000 * taille, hauteur = r.vbH / 1000 * taille;
+  let nv;
+  if (el) { nv = copie(el); if (nv.latex === latex) return; }
+  else nv = { id: nouvelId(), type: 'formule', ordre: prochainOrdre++, x: ed.m.x, y: ed.m.y - hauteur / 2, couleur: etat.couleur };
+  Object.assign(nv, { latex, taille, largeur, hauteur });
+  calculerBoite(nv);
+  executer({ retirer: el ? [el] : [], ajouter: [nv] });
+}
+function insererDansFormule(modele) {
+  const champ = $('#champFormule'), a = champ.selectionStart, b = champ.selectionEnd, sel = champ.value.slice(a, b);
+  const i = modele.indexOf('▮');
+  const txt = i >= 0 ? modele.slice(0, i) + sel + modele.slice(i + 1) : modele;
+  champ.setRangeText(txt, a, b, 'end');
+  if (i >= 0) { const p = a + i + sel.length; champ.setSelectionRange(p, p); }
+  champ.focus(); majApercuFormule();
+}
+
+// ---------- Recherche ----------
+const normaliser = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+// Version normalisée de même longueur que l'original (pour surligner au bon endroit).
+function normAligne(s) {
+  const n = normaliser(s); if (n.length === s.length) return n;
+  let r = ''; for (const ch of s) { const x = normaliser(ch); r += x.length === ch.length ? x : ch; } return r;
+}
+function surligner(orig, norm, mots, debut, fin) {
+  const ns = norm.slice(debut, fin), os = orig.slice(debut, fin), marques = [];
+  for (const m of mots) { let i = 0; while ((i = ns.indexOf(m, i)) >= 0) { marques.push([i, i + m.length]); i += m.length; } }
+  marques.sort((a, b) => a[0] - b[0]);
+  let html = debut > 0 ? '… ' : '', p = 0;
+  for (const [a, b] of marques) { if (a < p) continue; html += echapper(os.slice(p, a)) + '<mark>' + echapper(os.slice(a, b)) + '</mark>'; p = b; }
+  return html + echapper(os.slice(p)) + (fin < orig.length ? ' …' : '');
+}
+function extraitAutour(orig, norm, mots, avant = 40, apres = 110) {
+  const pos = Math.max(0, norm.indexOf(mots[0]));
+  return surligner(orig, norm, mots, Math.max(0, pos - avant), Math.min(orig.length, pos + apres));
+}
+// Les PDF faits avec LaTeX donnent souvent les accents à part : « th´ eor` eme » → « théorème ».
+const ACCENTS = { '´': '\u0301', '`': '\u0300', 'ˆ': '\u0302', '¨': '\u0308', '˜': '\u0303', 'ˇ': '\u030C' };
+function reparerTextePdf(t) {
+  return t.replace(/([´`ˆ¨˜ˇ])\s?([a-zA-Zı])/g, (_, a, l) => (l === 'ı' ? 'i' : l) + ACCENTS[a])
+    .replace(/([cC])\s?¸|¸\s?([cC])/g, (_, a, b) => (a || b) + '\u0327')
+    .replace(/(\p{L})-\s*\n\s*(\p{Ll})/gu, '$1$2')      // mots coupés en fin de ligne
+    .normalize('NFC');
+}
+const textesPdf = new Map();   // fichier → promesse de {pages: [{o, n}], erreur}
+function indexerPdf(fichier, progres) {
+  if (textesPdf.has(fichier)) return textesPdf.get(fichier);
+  const p = (async () => {
+    try {
+      let pages = bd ? await bdLire('textePdf1:' + fichier).catch(() => null) : null;
+      if (!Array.isArray(pages)) {
+        const ent = await ouvrirPdf(fichier);
+        if (ent.etat !== 'ok') throw new Error(ent.msg || 'PDF illisible');
+        pages = [];
+        for (let i = 1; i <= ent.doc.numPages; i++) {
+          const tc = await (await ent.doc.getPage(i)).getTextContent();
+          pages.push(reparerTextePdf(tc.items.map(it => it.str + (it.hasEOL ? '\n' : ' ')).join('')).replace(/[ \t]+/g, ' '));
+          if (progres && (i % 5 === 0 || i === ent.doc.numPages)) progres(i, ent.doc.numPages);
+        }
+        if (bd) bdEcrire('textePdf1:' + fichier, pages).catch(() => {});
+      }
+      return { pages: pages.map(o => ({ o, n: normAligne(o) })) };
+    } catch (err) { console.warn('Lecture du texte du PDF impossible', fichier, err); return { pages: [], erreur: err.message }; }
+  })();
+  textesPdf.set(fichier, p);
+  return p;
+}
+let numRecherche = 0, minuterieRecherche = null, resultatsCourants = [];
+const MAX_RESULTATS = 300;
+function lancerRecherche() {
+  const n = ++numRecherche, q = $('#champRecherche').value;
+  const mots = normaliser(q).split(/\s+/).filter(Boolean);
+  const info = $('#infoRecherche');
+  if (!mots.length) {
+    resultatsCourants = []; info.textContent = '';
+    $('#resultats').innerHTML = `<p class="vide">Tape un ou plusieurs mots : je cherche dans tes textes, le code de tes formules (ex. « frac », « int »), les noms de tes fichiers, vocaux et signets, et le texte de tes PDF.<br><br>Les accents et majuscules sont ignorés. L'écriture à la main n'est pas cherchable.</p>`;
+    return;
+  }
+  const contient = norm => mots.every(m => norm.includes(m));
+  const res = [];
+  for (const sg of listeSignets()) {
+    const nn = normAligne(sg.nom);
+    if (contient(nn)) res.push({ ico: '🔖', titre: surligner(sg.nom, nn, mots, 0, sg.nom.length), extrait: 'Signet · zoom ' + formatZoom(sg.zoom), aller: () => allerVersSignet(sg.id) });
+  }
+  const ICONES = { image: '🖼️', document: '📄', vocal: '🎤' };
+  for (const el of elements) {
+    if (el.type === 'texte' || el.type === 'formule') {
+      const o = el.type === 'texte' ? el.texte : el.latex, nn = normAligne(o);
+      if (!contient(nn)) continue;
+      res.push({ ico: el.type === 'texte' ? '📝' : '∑', titre: el.type === 'texte' ? 'Texte' : 'Formule',
+        extrait: el.type === 'formule' ? '<code>' + extraitAutour(o, nn, mots) + '</code>' : extraitAutour(o, nn, mots), aller: () => allerVersElement(el) });
+    } else if (ICONES[el.type] && el.nom) {
+      const nn = normAligne(el.nom);
+      if (contient(nn)) res.push({ ico: ICONES[el.type], titre: surligner(el.nom, nn, mots, 0, el.nom.length), extrait: { image: 'Photo', document: 'Document PDF (carte)', vocal: 'Vocal' }[el.type], aller: () => allerVersElement(el) });
+    }
+  }
+  afficherResultats(res);
+  // Texte des PDF (en arrière-plan ; le premier passage lit chaque PDF une fois).
+  const pdfs = new Map();
+  for (const el of elements) if (el.type === 'pdf' || el.type === 'document') {
+    let f = pdfs.get(el.fichier);
+    if (!f) pdfs.set(el.fichier, f = { nom: el.nom || el.fichier.replace(/^fichiers\//, ''), doc: null, pages: new Map() });
+    if (el.type === 'document') f.doc = f.doc || el; else if (!f.pages.has(el.page)) f.pages.set(el.page, el);
+  }
+  const resume = () => `${res.length > MAX_RESULTATS ? MAX_RESULTATS + '+' : res.length} résultat${res.length > 1 ? 's' : ''}`;
+  info.textContent = resume() + (pdfs.size ? ' · recherche dans les PDF…' : '');
+  if (!pdfs.size) return;
+  (async () => {
+    const erreurs = [];
+    for (const [fichier, f] of pdfs) {
+      const idx = await indexerPdf(fichier, (p, tot) => { if (n === numRecherche) info.textContent = `${resume()} · lecture de « ${f.nom} » : page ${p}/${tot}…`; });
+      if (n !== numRecherche) return;
+      if (idx.erreur) erreurs.push(f.nom);
+      idx.pages.forEach((pg, k) => {
+        if (!contient(pg.n)) return;
+        const num = k + 1, surTableau = f.pages.get(num);
+        if (!surTableau && !f.doc) return;
+        res.push({ ico: surTableau ? '📑' : '📄', titre: `${echapper(f.nom)} — p. ${num}`, extrait: extraitAutour(pg.o, pg.n, mots, 50, 120),
+          aide: surTableau ? 'Aller à cette page sur le tableau' : 'Ouvrir le PDF à cette page (nouvel onglet)',
+          aller: () => surTableau ? allerVersElement(surTableau) : ouvrirDocument(f.doc, num) });
+      });
+      afficherResultats(res);
+      info.textContent = resume() + ' · recherche dans les PDF…';
+    }
+    info.textContent = resume() + (erreurs.length ? ` · ⚠ PDF illisible : ${erreurs.join(', ')}` : '');
+  })();
+}
+function afficherResultats(res) {
+  resultatsCourants = res;
+  const div = $('#resultats');
+  if (!res.length) { div.innerHTML = '<p class="vide">Aucun résultat pour l\'instant.</p>'; return; }
+  div.innerHTML = res.slice(0, MAX_RESULTATS).map((r, i) => `<button type="button" class="res" data-i="${i}" title="${r.aide || 'Aller à cet endroit'}">
+      <span class="ico">${r.ico}</span><span class="corps"><div class="titre">${r.titre}</div>${r.extrait ? `<div class="extrait">${r.extrait}</div>` : ''}</span></button>`).join('');
+}
+const rechercheOuverte = () => $('#panneauRecherche').classList.contains('ouvert');
+function ouvrirRecherche(ouvert) {
+  if (ouvert && panneauOuvert()) ouvrirPanneauSignets(false);
+  $('#panneauRecherche').classList.toggle('ouvert', ouvert);
+  if (boutons.recherche) boutons.recherche.classList.toggle('actif', ouvert);
+  if (ouvert) { const c = $('#champRecherche'); setTimeout(() => { c.focus(); c.select(); }, 0); lancerRecherche(); }
+  else $('#champRecherche').blur();
+}
+// Vol vers un élément, centré dans la partie visible (à gauche du panneau ouvert).
+let surbrillance = null;
+function allerVersElement(el) {
+  el = parId.get(el.id);
+  if (!el) { message('Cet élément n\'existe plus (supprimé ou modifié).'); return; }
+  const b = el._b, w = Math.max(b.x1 - b.x0, 1e-300), h = Math.max(b.y1 - b.y0, 1e-300);
+  const dispo = W - (rechercheOuverte() || panneauOuvert() ? 360 : 0);
+  let z = Math.min(dispo * 0.6 / w, (H - 220) * 0.6 / h);
+  if (el.type === 'texte' || el.type === 'formule') z = Math.min(z, 40 / el.taille);
+  z = borne(z, ZOOM_MIN, ZOOM_MAX);
+  allerVers((b.x0 + b.x1) / 2 + (W - dispo) / 2 / z, (b.y0 + b.y1) / 2 + 30 / z, z);
+  surbrillance = { id: el.id, debut: performance.now() + 650 };
+}
+function dessinerSurbrillance(c) {
+  if (!surbrillance) return;
+  const el = parId.get(surbrillance.id), t = performance.now() - surbrillance.debut;
+  if (!el || t > 1600) { surbrillance = null; return; }
+  if (t > 0) {
+    const b = el._b, a = Math.sin(Math.PI * t / 1600), m = 6 + 10 * (1 - a);
+    c.save(); c.strokeStyle = `rgba(240,140,0,${a})`; c.lineWidth = 3; c.setLineDash([]);
+    rectArrondi(c, ecranX(b.x0) - m, ecranY(b.y0) - m, (b.x1 - b.x0) * cam.z + 2 * m, (b.y1 - b.y0) * cam.z + 2 * m, 8); c.stroke(); c.restore();
+  }
+  demanderRendu();
+}
+
+// ---------- Mini-carte ----------
+const carteC = $('#miniCarte'), CARTE_L = 240, CARTE_H = 160;
+let carteCtx = null, carteGel = null, carteBornes = null, carteCle = '';
+const carteOuverte = () => $('#carte').classList.contains('ouvert');
+function ouvrirCarte(o) {
+  $('#carte').classList.toggle('ouvert', o);
+  if (boutons.carte) boutons.carte.classList.toggle('actif', o);
+  try { localStorage.setItem('sb_carte', o ? '1' : '0'); } catch (_) {}
+  demanderRendu();
+}
+function bornesContenu() {
+  const cle = elements.length + ':' + signetsM.size + ':' + dernierT;
+  if (cle === carteCle) return carteBornes;
+  carteCle = cle; carteBornes = null;
+  for (const el of elements) { const b = el._b; carteBornes = carteBornes ? { x0: Math.min(carteBornes.x0, b.x0), y0: Math.min(carteBornes.y0, b.y0), x1: Math.max(carteBornes.x1, b.x1), y1: Math.max(carteBornes.y1, b.y1) } : { ...b }; }
+  return carteBornes;
+}
+const COULEUR_CARTE = { texte: '#495057', formule: '#7048e8', image: '#74c0fc', pdf: '#ced4da', document: '#adb5bd', vocal: '#ff8787', lien: '#4dabf7' };
+function dessinerCarte() {
+  if (!carteOuverte()) return;
+  if (!carteCtx || carteC.width !== Math.round(CARTE_L * dpr)) { carteC.width = Math.round(CARTE_L * dpr); carteC.height = Math.round(CARTE_H * dpr); carteCtx = carteC.getContext('2d'); }
+  const c = carteCtx, cw = CARTE_L, ch = CARTE_H;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = T.surface; c.fillRect(0, 0, cw, ch);
+  const v0 = versMonde(0, 0), v1 = versMonde(W, H), bc = bornesContenu();
+  let vue = carteGel;
+  if (!vue) {
+    let x0 = v0.x, y0 = v0.y, x1 = v1.x, y1 = v1.y;
+    if (bc) { x0 = Math.min(x0, bc.x0); y0 = Math.min(y0, bc.y0); x1 = Math.max(x1, bc.x1); y1 = Math.max(y1, bc.y1); }
+    const bw = Math.max(x1 - x0, 1e-300), bh = Math.max(y1 - y0, 1e-300);
+    vue = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, s: Math.min((cw - 14) / bw, (ch - 14) / bh) };
+  }
+  carteC._vue = vue;
+  const X = x => (x - vue.cx) * vue.s + cw / 2, Y = y => (y - vue.cy) * vue.s + ch / 2;
+  if (!elements.length) { c.font = '12px ' + POLICE; c.fillStyle = '#adb5bd'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Tableau vide', cw / 2, ch / 2); c.textAlign = 'start'; }
+  for (const el of elements) {
+    const b = el._b, x = X(b.x0), y = Y(b.y0), w = Math.max((b.x1 - b.x0) * vue.s, 1), h = Math.max((b.y1 - b.y0) * vue.s, 1);
+    if (x > cw || y > ch || x + w < 0 || y + h < 0) continue;
+    c.fillStyle = el.type === 'trait' ? encre(el.couleur) : el.type === 'texte' ? T.texte2 : (COULEUR_CARTE[el.type] || '#868e96');
+    c.globalAlpha = el.type === 'trait' ? 0.55 : 0.8;
+    c.fillRect(x, y, w, h);
+  }
+  c.globalAlpha = 1;
+  for (const sg of signetsM.values()) { c.fillStyle = '#1971c2'; c.beginPath(); c.arc(X(sg.x), Y(sg.y), 2.5, 0, Math.PI * 2); c.fill(); }
+  // La vue actuelle
+  const x0 = X(v0.x), y0 = Y(v0.y), w = (v1.x - v0.x) * vue.s, h = (v1.y - v0.y) * vue.s;
+  c.strokeStyle = '#e8590c'; c.lineWidth = 1.5;
+  if (w < 6 && h < 6) {   // vue minuscule (zoom profond) : une cible
+    const cx = borne(x0 + w / 2, 2, cw - 2), cy = borne(y0 + h / 2, 2, ch - 2);
+    c.beginPath(); c.arc(cx, cy, 5, 0, Math.PI * 2); c.moveTo(cx - 9, cy); c.lineTo(cx + 9, cy); c.moveTo(cx, cy - 9); c.lineTo(cx, cy + 9); c.stroke();
+  } else { c.fillStyle = 'rgba(232,89,12,.08)'; c.fillRect(x0, y0, w, h); c.strokeRect(x0, y0, w, h); }
+}
+function carteVersMonde(e) {
+  const r = carteC.getBoundingClientRect(), v = carteC._vue;
+  return { x: v.cx + (e.clientX - r.left - CARTE_L / 2) / v.s, y: v.cy + (e.clientY - r.top - CARTE_H / 2) / v.s };
+}
+
+// ---------- Thème clair / sombre ----------
+const requeteSombre = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+function appliquerTheme(s, choisi) {
+  sombre = s; T = sombre ? THEMES.sombre : THEMES.clair;
+  document.documentElement.classList.toggle('sombre', sombre);
+  if (choisi) try { localStorage.setItem('sb_theme', sombre ? 'sombre' : 'clair'); } catch (_) {}
+  if (boutons.theme) {
+    boutons.theme.querySelector('.ic').textContent = sombre ? '☀️' : '🌙';
+    boutons.theme.querySelector('.lb').textContent = sombre ? 'Clair' : 'Sombre';
+    boutons.theme.title = sombre ? 'Passer en mode clair (D)' : 'Passer en mode sombre (D)';
+  }
+  const cb = COULEURS[0][0];
+  if (boutons['c_' + cb]) boutons['c_' + cb].title = `Couleur : ${sombre ? 'Blanc' : 'Noir'} — encre principale, noire en mode clair et blanche en mode sombre (s'applique aussi à la sélection)`;
+  if (edition) positionnerEditeur();
+  majBoutons(); sceneSale = true; demanderRendu();
+}
+// Premier lancement : suit le réglage de Windows. Ensuite : garde le dernier choix.
+function initTheme() {
+  let choix = null; try { choix = localStorage.getItem('sb_theme'); } catch (_) {}
+  appliquerTheme(choix ? choix === 'sombre' : !!(requeteSombre && requeteSombre.matches), false);
+  if (requeteSombre) requeteSombre.addEventListener('change', e => { let c = null; try { c = localStorage.getItem('sb_theme'); } catch (_) {} if (!c) appliquerTheme(e.matches, false); });
+}
+
+// ---------- Mise en place ----------
+function construireEtape5() {
+  // Formules
+  const pal = $('#paletteFormule');
+  for (const it of PALETTE) {
+    if (!it) { const s = document.createElement('span'); s.className = 'sep'; pal.appendChild(s); continue; }
+    const [lb, modele, aide] = it;
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = lb;
+    b.title = (aide ? aide + ' — ' : '') + modele.replace('▮', '…');
+    b.addEventListener('mousedown', e => e.preventDefault());
+    b.addEventListener('click', () => insererDansFormule(modele));
+    pal.appendChild(b);
+  }
+  const champ = $('#champFormule');
+  champ.addEventListener('input', () => { clearTimeout(minuterieApercu); minuterieApercu = setTimeout(majApercuFormule, 120); });
+  champ.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); validerFormule(); }
+    else if (e.key === 'Escape') { e.preventDefault(); fermerFormule(); }
+  });
+  $('#bValiderFormule').onclick = validerFormule;
+  $('#bAnnulerFormule').onclick = fermerFormule;
+  $('#fenFormule').addEventListener('pointerdown', e => { if (e.target.id === 'fenFormule' && edFormule && performance.now() - edFormule.ouvert > 500) fermerFormule(); });
+  // Recherche
+  const pr = $('#panneauRecherche'), cr = $('#champRecherche');
+  pr.addEventListener('pointerdown', e => e.stopPropagation());
+  $('#bFermerRecherche').onclick = () => ouvrirRecherche(false);
+  cr.addEventListener('input', () => { clearTimeout(minuterieRecherche); minuterieRecherche = setTimeout(lancerRecherche, 180); });
+  cr.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Escape') { e.preventDefault(); ouvrirRecherche(false); }
+    else if (e.key === 'Enter') { e.preventDefault(); clearTimeout(minuterieRecherche); if (resultatsCourants[0]) resultatsCourants[0].aller(); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); cr.select(); }
+  });
+  $('#resultats').addEventListener('click', e => {
+    const b = e.target.closest('button.res'); if (!b) return;
+    const r = resultatsCourants[+b.dataset.i]; if (r) r.aller();
+  });
+  // Mini-carte
+  carteC.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation(); arreterAnim();
+    carteGel = carteC._vue; carteC.setPointerCapture(e.pointerId);
+    const m = carteVersMonde(e); cam.x = m.x; cam.y = m.y; vueModifiee();
+  });
+  carteC.addEventListener('pointermove', e => { if (!carteGel) return; const m = carteVersMonde(e); cam.x = m.x; cam.y = m.y; vueModifiee(); });
+  const finCarte = () => { carteGel = null; demanderRendu(); };
+  carteC.addEventListener('pointerup', finCarte); carteC.addEventListener('pointercancel', finCarte);
+  carteC.addEventListener('wheel', e => { e.preventDefault(); zoomerAutour(W / 2, H / 2, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+  let o = true; try { o = localStorage.getItem('sb_carte') !== '0'; } catch (_) {}
+  ouvrirCarte(o);
+}
+
+/* ------------------------------ Vue ------------------------------ */
+function vueModifiee() { sceneSale = true; demanderRendu(); planifierCamera(); }
+function zoomerAutour(sx, sy, f) {
+  const avant = versMonde(sx, sy);
+  cam.z = borne(cam.z * f, ZOOM_MIN, ZOOM_MAX);
+  cam.x = avant.x - (sx - W / 2) / cam.z; cam.y = avant.y - (sy - H / 2) / cam.z;
+  vueModifiee();
+}
+function recentrer() { cam = { x: 0, y: 0, z: 1 }; vueModifiee(); }
+function toutVoir() {
+  if (!elements.length) { recentrer(); return; }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const el of elements) { const b = el._b; x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); }
+  cam.x = (x0 + x1) / 2; cam.y = (y0 + y1) / 2;
+  cam.z = borne(Math.min((W * 0.85) / Math.max(x1 - x0, 1e-300), ((H - 160) * 0.85) / Math.max(y1 - y0, 1e-300)), ZOOM_MIN, ZOOM_MAX);
+  vueModifiee();
+}
+const SUP = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '-': '⁻' };
+function formatZoom(z) {
+  const p = z * 100;
+  if (p >= 1 && p < 1e5) return Math.round(p).toLocaleString('fr-CA') + ' %';
+  if (p >= 0.01 && p < 1) return p.toLocaleString('fr-CA', { maximumSignificantDigits: 2 }) + ' %';
+  const e = Math.floor(Math.log10(z)), m = z / Math.pow(10, e);
+  return '× ' + m.toLocaleString('fr-CA', { maximumFractionDigits: 1 }) + '·10' + String(e).replace(/./g, ch => SUP[ch]);
+}
+
+/* ------------------------------ Gestes ------------------------------ */
+let geste = null;
+const touches = new Map();
+let styletVu = false, espace = false;
+// Rejet de la paume : dès qu'un stylet a été vu, le stylet a toujours priorité sur les doigts.
+let styletPose = false, dernierStylet = 0;
+const DELAI_PAUME = 500;       // ms : doigts ignorés juste avant/après le stylet (survol, levée)
+const TAILLE_PAUME = 40;       // px : une « touche » plus large que ça est une paume
+function estPaume(e) {
+  if (!styletVu) return false;
+  return styletPose || performance.now() - dernierStylet < DELAI_PAUME || Math.max(e.width || 0, e.height || 0) > TAILLE_PAUME;
+}
+const pos = e => ({ x: e.clientX, y: e.clientY });
+
+canvas.addEventListener('pointerdown', e => {
+  e.preventDefault(); arreterAnim();
+  if (edition) { terminerEdition(); return; }
+  if (enreg) { if (!enreg.prepa) arreterVocal(false); return; }
+  const p = pos(e);
+  if (e.pointerType === 'pen') {
+    styletVu = true; styletPose = true; dernierStylet = performance.now();
+    // Une paume posée avant le stylet avait commencé à déplacer la vue : le stylet reprend la main.
+    if (geste && (geste.type === 'pincer' || (geste.type === 'pan' && touches.has(geste.id)))) { annulerGeste(); touches.clear(); }
+  }
+  if (e.pointerType === 'touch') {
+    if (estPaume(e)) return;
+    touches.set(e.pointerId, p);
+    if (touches.size === 2) { annulerGeste(); geste = { type: 'pincer', ...etatPincement() }; return; }
+    if (touches.size > 2 || geste) return;
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    if (styletVu || etat.outil === 'main') { geste = { type: 'pan', id: e.pointerId, last: p }; majCurseur(); return; }
+  } else {
+    if (geste) return;
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+  }
+  if (e.button === 0 && !espace && ['selection', 'main', 'texte', 'vocal'].includes(etat.outil)) {
+    const m = versMonde(p.x, p.y), d = elementSous(m, 0, x => x.type === 'document' || x.type === 'vocal' || x.type === 'lien');
+    if (d && d.type === 'lien' && etat.outil !== 'selection') { allerVersSignet(d.signet); return; }
+    if (d && dansZoneOuvrir(d, m)) { ouvrirDocument(d); return; }
+    if (d && d.type === 'vocal' && (dansZoneLecture(d, m) || etat.outil === 'vocal')) { basculerLecture(d); return; }
+    if (d && d.type === 'vocal' && chercherDansVocal(d, m)) return;
+  }
+  if (e.button === 1 || e.button === 2 || espace || etat.outil === 'main') { geste = { type: 'pan', id: e.pointerId, last: p }; majCurseur(); return; }
+  const gommeStylet = e.pointerType === 'pen' && (e.button === 5 || (e.buttons & 32));
+  demarrerOutil(gommeStylet ? 'gomme' : etat.outil, e, p);
+});
+
+function demarrerOutil(outil, e, p) {
+  const m = versMonde(p.x, p.y);
+  if (outil === 'crayon') {
+    const pr = e.pointerType === 'pen';
+    geste = {
+      type: 'trait', id: e.pointerId, sx0: p.x, sy0: p.y, lx: 0, ly: 0,
+      el: { id: nouvelId(), type: 'trait', ordre: 0, x: m.x, y: m.y, echelle: 1 / cam.z,
+            epaisseur: EPAISSEURS[etat.epaisseurIdx] / cam.z, couleur: etat.couleur, pression: pr,
+            points: pr ? [0, 0, arrondi(e.pressure || 0.5)] : [0, 0] }
+    };
+    if (!pr) delete geste.el.pression;
+    demanderRendu();
+  } else if (outil === 'gomme') {
+    geste = { type: 'gomme', id: e.pointerId, last: p, op: { retirer: [], ajouter: [] }, crees: new Set() };
+    souris = p; effacerAutour(p.x, p.y); demanderRendu();
+  } else if (outil === 'texte') {
+    const el = elementSous(m, 4 / cam.z, x => x.type === 'texte');
+    if (el) ouvrirEditeur(el); else nouveauTexte(m);
+  } else if (outil === 'vocal') {
+    demarrerVocal(m);
+  } else if (outil === 'formule') {
+    ouvrirFormule(elementSous(m, 4 / cam.z, x => x.type === 'formule'), m);
+  } else if (outil === 'selection') {
+    const pg = surPoignee(p);
+    if (pg) { geste = { type: 'redim', id: e.pointerId, el: pg, apercu: pg }; return; }
+    const el = elementSous(m, 6 / cam.z);
+    if (el) {
+      if (e.shiftKey && selection.has(el.id)) { selection.delete(el.id); majBoutons(); demanderRendu(); return; }
+      if (e.shiftKey) selection.add(el.id);
+      else if (!selection.has(el.id)) selection = new Set([el.id]);
+      geste = { type: 'deplacer', id: e.pointerId, m0: m, s0: p, dx: 0, dy: 0, bouge: false, ids: idsADeplacer(), cible: el, maj: e.shiftKey };
+      deplacement = geste;
+    } else {
+      if (!e.shiftKey) selection.clear();
+      geste = { type: 'cadre', id: e.pointerId, m0: m, m1: m, base: new Set(selection) };
+    }
+    majBoutons(); demanderRendu();
+  }
+}
+
+canvas.addEventListener('pointermove', e => {
+  const p = pos(e);
+  if (e.pointerType === 'pen') dernierStylet = performance.now();   // aussi en survol, avant de toucher l'écran
+  if (e.pointerType === 'touch' && touches.has(e.pointerId)) touches.set(e.pointerId, p);
+  if (e.pointerType !== 'touch') { souris = p; if (etat.outil === 'gomme') demanderRendu(); }
+  if (!geste && e.pointerType === 'mouse' && ['selection', 'main', 'texte', 'vocal'].includes(etat.outil) && !espace) {
+    const m = versMonde(p.x, p.y), d = elementSous(m, 0, x => x.type === 'document' || x.type === 'vocal' || x.type === 'lien');
+    if (d && (d.type === 'lien' || dansZoneOuvrir(d, m) || dansZoneLecture(d, m) || (lecture && lecture.id === d.id) || etat.outil === 'vocal')) canvas.style.cursor = 'pointer'; else majCurseur();
+  }
+  if (!geste) return;
+  if (geste.type === 'pincer') { majPincement(); return; }
+  if (geste.id !== e.pointerId) return;
+  switch (geste.type) {
+    case 'pan':
+      cam.x -= (p.x - geste.last.x) / cam.z; cam.y -= (p.y - geste.last.y) / cam.z; geste.last = p; vueModifiee(); break;
+    case 'trait': {
+      const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+      for (const ce of (evs.length ? evs : [e])) ajouterPoint(ce.clientX, ce.clientY, ce.pressure, false);
+      demanderRendu(); break;
+    }
+    case 'gomme': {
+      const r = GOMMES[etat.gommeIdx] / 2, d = Math.hypot(p.x - geste.last.x, p.y - geste.last.y);
+      const n = Math.max(1, Math.ceil(d / (r * 0.5)));
+      for (let i = 1; i <= n; i++) effacerAutour(geste.last.x + (p.x - geste.last.x) * i / n, geste.last.y + (p.y - geste.last.y) * i / n);
+      geste.last = p; demanderRendu(); break;
+    }
+    case 'deplacer': {
+      const m = versMonde(p.x, p.y);
+      geste.dx = m.x - geste.m0.x; geste.dy = m.y - geste.m0.y;
+      if (Math.hypot(p.x - geste.s0.x, p.y - geste.s0.y) > 3) geste.bouge = true;
+      sceneSale = true; demanderRendu(); break;
+    }
+    case 'redim': {
+      const el = geste.el, m = versMonde(p.x, p.y), ratio = el.hauteur / el.largeur;
+      const l = Math.max(Math.max(m.x - el.x, (m.y - el.y) / ratio), 20 / cam.z);
+      const c = copie(el); c.largeur = l; c.hauteur = l * ratio; if (c.type === 'formule') c.taille = el.taille * l / el.largeur; calculerBoite(c);
+      geste.apercu = c; sceneSale = true; demanderRendu(); break;
+    }
+    case 'cadre': {
+      geste.m1 = versMonde(p.x, p.y);
+      selection = new Set(geste.base);
+      for (const el of elementsDansCadre(geste.m0, geste.m1)) selection.add(el.id);
+      majBoutons(); demanderRendu(); break;
+    }
+  }
+});
+
+function ajouterPoint(cx, cy, pression, final, g = geste) {
+  const el = g.el, st = el.pression ? 3 : 2, pts = el.points;
+  const rx = cx - g.sx0, ry = cy - g.sy0;
+  if (final) { g.lx = rx; g.ly = ry; }
+  else { g.lx += (rx - g.lx) * 0.55; g.ly += (ry - g.ly) * 0.55; }   // lissage
+  const lx = pts[pts.length - st], ly = pts[pts.length - st + 1];
+  if (Math.hypot(g.lx - lx, g.ly - ly) < (final ? 0.3 : 0.8)) return;
+  pts.push(arrondi(g.lx), arrondi(g.ly));
+  if (el.pression) pts.push(arrondi(pression || 0.5));
+}
+
+function finPointeur(e) {
+  if (e.pointerType === 'pen') { styletPose = false; dernierStylet = performance.now(); }
+  if (e.pointerType === 'touch') touches.delete(e.pointerId);
+  if (!geste) return;
+  if (geste.type === 'pincer') { if (touches.size < 2) geste = null; return; }
+  if (geste.id !== e.pointerId) return;
+  const g = geste; geste = null;
+  if (g.type === 'trait') {
+    if (e.type === 'pointerup') ajouterPoint(e.clientX, e.clientY, e.pressure || 0.5, true, g);
+    g.el.ordre = prochainOrdre++;
+    calculerBoite(g.el);
+    executer({ retirer: [], ajouter: [g.el] });
+  } else if (g.type === 'gomme') {
+    enregistrer(g.op); if (!g.op.retirer.length) demanderRendu();
+  } else if (g.type === 'deplacer') {
+    deplacement = null;
+    if (g.bouge) {
+      const avant = [...g.ids].map(id => parId.get(id)).filter(Boolean);
+      const apres = avant.map(el => {
+        const c = copie(el); c.x += g.dx; c.y += g.dy;
+        c._b = { x0: el._b.x0 + g.dx, y0: el._b.y0 + g.dy, x1: el._b.x1 + g.dx, y1: el._b.y1 + g.dy };
+        if (el._l) c._l = el._l; return c;
+      });
+      executer({ retirer: avant, ajouter: apres });
+    } else {
+      sceneSale = true; demanderRendu();
+      if (g.cible && g.cible.type === 'lien' && !g.maj) allerVersSignet(g.cible.signet);   // simple clic sur un bouton-signet
+    }
+  } else if (g.type === 'redim') {
+    if (g.apercu !== g.el) executer({ retirer: [g.el], ajouter: [g.apercu] }); else { sceneSale = true; }
+  } else if (g.type === 'pan') { majCurseur(); }
+  demanderRendu();
+}
+canvas.addEventListener('pointerup', finPointeur);
+canvas.addEventListener('pointercancel', finPointeur);
+canvas.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch' && !geste) { souris = null; demanderRendu(); } });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('auxclick', e => e.preventDefault());
+
+function annulerGeste() {
+  if (!geste) return;
+  const g = geste; geste = null;
+  if (g.type === 'gomme') enregistrer(g.op);
+  if (g.type === 'deplacer' || g.type === 'redim') { deplacement = null; sceneSale = true; }
+  demanderRendu();
+}
+function etatPincement() {
+  const [a, b] = [...touches.values()];
+  return { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
+}
+function majPincement() {
+  if (touches.size < 2) return;
+  const n = etatPincement();
+  cam.x -= (n.cx - geste.cx) / cam.z; cam.y -= (n.cy - geste.cy) / cam.z;
+  zoomerAutour(n.cx, n.cy, n.d / geste.d);
+  geste.cx = n.cx; geste.cy = n.cy; geste.d = n.d;
+}
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault(); arreterAnim();
+  let d = e.deltaY;
+  if (e.deltaMode === 1) d *= 33; else if (e.deltaMode === 2) d *= H;
+  zoomerAutour(e.clientX, e.clientY, Math.exp(-d * (e.ctrlKey ? 0.01 : 0.0015)));
+}, { passive: false });
+window.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+
+canvas.addEventListener('dblclick', e => {
+  if (etat.outil === 'crayon' || etat.outil === 'gomme') return;
+  const m = versMonde(e.clientX, e.clientY);
+  const lien = elementSous(m, 0, x => x.type === 'lien');
+  if (lien) return;
+  const doc = elementSous(m, 0, x => x.type === 'document');
+  if (doc) { if (!dansZoneOuvrir(doc, m)) ouvrirDocument(doc); return; }
+  const fo = elementSous(m, 2 / cam.z, x => x.type === 'formule');
+  if (fo) { ouvrirFormule(fo); return; }
+  const el = elementSous(m, 4 / cam.z, x => x.type === 'texte');
+  if (el) { if (edition) terminerEdition(); ouvrirEditeur(el); }
+  else if (etat.outil === 'selection' && !edition) nouveauTexte(m);
+});
+
+/* ------------------------------ Texte ------------------------------ */
+const ta = $('#editeur');
+let edition = null;   // {id|null, x, y, taille, couleur, texte}
+function nouveauTexte(m) {
+  ouvrirEditeur({ id: null, x: m.x, y: m.y, taille: TAILLES_TEXTE[etat.tailleTexte] / cam.z, couleur: etat.couleur, texte: '' });
+}
+function ouvrirEditeur(base) {
+  if (lectureSeule) return;
+  edition = { id: base.id, x: base.x, y: base.y, taille: base.taille, couleur: base.couleur, texte: base.texte };
+  if (base.id) selection = new Set([base.id]);
+  ta.value = base.texte; ta.style.display = 'block';
+  positionnerEditeur(); sceneSale = true; demanderRendu(); majBoutons();
+  setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 0);
+}
+function positionnerEditeur() {
+  const t = edition.taille * cam.z;
+  ta.style.fontSize = t + 'px'; ta.style.color = encre(edition.couleur);
+  ta.style.left = ecranX(edition.x) + 'px'; ta.style.top = ecranY(edition.y) + 'px';
+  ta.style.width = '0px'; ta.style.height = '0px';
+  ta.style.width = (ta.scrollWidth + Math.max(t * 0.6, 8)) + 'px';
+  ta.style.height = ta.scrollHeight + 'px';
+}
+function terminerEdition() {
+  if (!edition) return;
+  const ed = edition; edition = null;
+  const texte = ta.value.replace(/\s+$/, '');
+  ta.style.display = 'none'; ta.blur();
+  const orig = ed.id ? parId.get(ed.id) : null;
+  if (orig) {
+    if (!texte) { executer({ retirer: [orig], ajouter: [] }); selection.delete(orig.id); }
+    else if (texte !== orig.texte || ed.taille !== orig.taille || ed.couleur !== orig.couleur) {
+      const c = copie(orig); c.texte = texte; c.taille = ed.taille; c.couleur = ed.couleur; calculerBoite(c);
+      executer({ retirer: [orig], ajouter: [c] });
+    }
+  } else if (texte) {
+    const el = { id: nouvelId(), type: 'texte', ordre: prochainOrdre++, x: ed.x, y: ed.y, taille: ed.taille, couleur: ed.couleur, texte };
+    calculerBoite(el); executer({ retirer: [], ajouter: [el] });
+  }
+  sceneSale = true; demanderRendu(); majBoutons();
+}
+ta.addEventListener('input', positionnerEditeur);
+ta.addEventListener('keydown', e => {
+  e.stopPropagation();
+  if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); terminerEdition(); }
+});
+
+/* ---------------------- Actions sur la sélection ---------------------- */
+function modifierSelection(fn) {
+  const els = elementsSelectionnes(); if (!els.length) return;
+  const apres = [], avant = [];
+  for (const el of els) { const c = fn(copie(el)); if (c) { calculerBoite(c); avant.push(el); apres.push(c); } }
+  executer({ retirer: avant, ajouter: apres });
+}
+function supprimerSelection() {
+  const els = elementsSelectionnes(); if (!els.length) return;
+  selection.clear(); executer({ retirer: els, ajouter: [] });
+}
+function choisirCouleur(c) {
+  etat.couleur = c;
+  if (edition) { edition.couleur = c; positionnerEditeur(); }
+  else modifierSelection(el => (el.couleur = c, el));
+  majBoutons();
+}
+function choisirTaille(i) {
+  if (etat.outil === 'gomme') etat.gommeIdx = i;
+  else {
+    etat.epaisseurIdx = i;
+    modifierSelection(el => el.type === 'trait' ? (el.epaisseur = EPAISSEURS[i] / cam.z, el) : null);
+  }
+  majBoutons(); demanderRendu();
+}
+function choisirTailleTexte(nom) {
+  etat.tailleTexte = nom;
+  const t = TAILLES_TEXTE[nom] / cam.z;
+  if (edition) { edition.taille = t; positionnerEditeur(); }
+  else modifierSelection(el => el.type === 'texte' ? (el.taille = t, el)
+    : el.type === 'formule' ? (el.largeur *= t / el.taille, el.hauteur *= t / el.taille, el.taille = t, el) : null);
+  majBoutons();
+}
+function choisirOutil(o) {
+  if (lectureSeule && o !== 'main') o = 'main';
+  if (edition && o !== 'texte') terminerEdition();
+  annulerGeste();
+  etat.outil = o;
+  if (o !== 'selection' && o !== 'texte') { selection.clear(); }
+  majBoutons(); majCurseur(); demanderRendu();
+}
+function majCurseur() {
+  const o = etat.outil;
+  canvas.style.cursor = (geste && geste.type === 'pan') ? 'grabbing' : (espace || o === 'main') ? 'grab'
+    : o === 'crayon' ? 'crosshair' : o === 'gomme' ? 'none' : o === 'texte' ? 'text' : o === 'vocal' ? 'cell' : o === 'formule' ? 'copy' : 'default';
+}
+
+/* ------------------------------ Clavier ------------------------------ */
+window.addEventListener('keydown', e => {
+  if (e.target === ta) return;
+  if (enreg && !enreg.prepa && (e.key === 'Escape' || e.key === 'Enter')) { e.preventDefault(); arreterVocal(e.key === 'Escape'); return; }
+  const k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
+  if (e.code === 'Space') { e.preventDefault(); if (!espace) { espace = true; majCurseur(); } return; }
+  if (ctrl && k === 'z' && !e.shiftKey) { e.preventDefault(); annuler(); return; }
+  if (ctrl && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); retablir(); return; }
+  if (ctrl && k === 'a') { e.preventDefault(); choisirOutil('selection'); selection = new Set(elements.map(el => el.id)); majBoutons(); demanderRendu(); return; }
+  if (ctrl && k === 's') { e.preventDefault(); sale = true; sauvegarderMaintenant(); return; }
+  if (ctrl && k === 'f') { e.preventDefault(); ouvrirRecherche(true); return; }
+  if (ctrl || e.altKey) return;
+  if (lectureSeule && !['0', 'f', '+', '=', '-', 'd', 'n', '/', 'l', 'escape', 'h'].includes(k)) return;
+  const actions = {
+    v: () => choisirOutil('selection'), h: () => choisirOutil('main'), p: () => choisirOutil('crayon'),
+    e: () => choisirOutil('gomme'), t: () => choisirOutil('texte'), m: () => choisirOutil('vocal'), x: () => choisirOutil('formule'), d: () => appliquerTheme(!sombre, true), n: () => ouvrirCarte(!carteOuverte()), '/': () => ouvrirRecherche(true), b: ajouterSignet, l: () => ouvrirPanneauSignets(!panneauOuvert()),
+    '1': () => choisirTaille(0), '2': () => choisirTaille(1), '3': () => choisirTaille(2), '4': () => choisirTaille(3),
+    delete: supprimerSelection, backspace: supprimerSelection,
+    escape: () => { selection.clear(); majBoutons(); demanderRendu(); },
+    '0': recentrer, f: toutVoir, i: () => ouvrirImport(),
+    '+': () => zoomerAutour(W / 2, H / 2, 1.25), '=': () => zoomerAutour(W / 2, H / 2, 1.25), '-': () => zoomerAutour(W / 2, H / 2, 0.8)
+  };
+  if (actions[k]) { e.preventDefault(); actions[k](); }
+});
+window.addEventListener('keyup', e => { if (e.code === 'Space') { espace = false; majCurseur(); } });
+window.addEventListener('blur', () => { espace = false; majCurseur(); });
+
+/* ------------------------------ Interface ------------------------------ */
+const boutons = {};
+function groupe(parent, etiq) {
+  const g = document.createElement('div'); g.className = 'groupe';
+  if (etiq) { const s = document.createElement('span'); s.className = 'etiq'; s.textContent = etiq; g.appendChild(s); }
+  parent.appendChild(g); return g;
+}
+function bouton(parent, { ic = '', lb = '', titre, action, cls = '', id }) {
+  const b = document.createElement('button'); b.type = 'button'; b.title = titre;
+  if (cls) b.className = cls; if (id) b.id = id;
+  b.innerHTML = (ic ? `<span class="ic">${ic}</span>` : '') + (lb !== '' ? `<span class="lb">${lb}</span>` : '');
+  b.addEventListener('click', action); parent.appendChild(b); return b;
+}
+function construireInterface() {
+  const haut = $('#barreHaut');
+  haut.addEventListener('mousedown', e => e.preventDefault()); // garde le focus sur le texte en cours
+  const gO = groupe(haut); gO.classList.add('edition');
+  for (const [o, ic, lb, raccourci, aide] of [
+    ['selection', '↖', 'Sélection', 'V', 'Sélectionner, déplacer (glisser) et supprimer. Maj+clic pour ajouter. Double-clic sur un texte pour le modifier.'],
+    ['main', '✋', 'Déplacer', 'H', 'Déplacer la vue. Aussi : maintenir le clic droit, Espace + glisser, clic du milieu, ou deux doigts.'],
+    ['crayon', '✏️', 'Crayon', 'P', 'Dessiner à main levée (pression du stylet prise en compte).'],
+    ['gomme', '🧽', 'Gomme', 'E', 'Effacer la partie des traits touchée (et les textes touchés).'],
+    ['texte', '<b style="font-family:Georgia,serif">T</b>', 'Texte', 'T', 'Cliquer n\'importe où pour écrire. Cliquer sur un texte pour le modifier. Échap pour terminer.'],
+    ['vocal', '🎤', 'Vocal', 'M', 'Cliquer sur le tableau pour enregistrer un vocal à cet endroit ; cliquer de nouveau (ou Entrée) pour arrêter. Cliquer sur ▶ pour écouter.'],
+    ['formule', '∑', 'Formule', 'X', 'Cliquer pour écrire une formule mathématique (LaTeX) à cet endroit. Cliquer sur une formule (ou double-clic avec Sélection) pour la modifier.']
+  ]) boutons['o_' + o] = bouton(gO, { ic, lb, titre: `${lb} (${raccourci}) — ${aide}`, action: () => choisirOutil(o) });
+
+  boutons.gTaille = groupe(haut, 'Épaisseur'); boutons.gTaille.classList.add('edition');
+  for (let i = 0; i < 4; i++) boutons['t_' + i] = bouton(boutons.gTaille, { ic: ' ', lb: ' ', titre: '', action: () => choisirTaille(i) });
+
+  const gC = groupe(haut); gC.classList.add('edition');
+  for (const [c, nom] of COULEURS) {
+    const b = bouton(gC, { titre: `Couleur : ${nom} (s'applique aussi à la sélection)`, action: () => choisirCouleur(c), cls: 'couleur' });
+    b.style.background = c; b.dataset.c = c; boutons['c_' + c] = b;
+  }
+
+  const gT = groupe(haut, 'Texte'); gT.classList.add('edition');
+  const tailleIc = { petit: 13, moyen: 17, grand: 21, titre: 25 };
+  for (const nom of Object.keys(TAILLES_TEXTE))
+    boutons['x_' + nom] = bouton(gT, { ic: `<span style="font-size:${tailleIc[nom]}px;font-weight:${nom === 'titre' ? 700 : 500}">A</span>`, lb: NOMS_TAILLES[nom],
+      titre: `Taille de texte : ${NOMS_TAILLES[nom]} — s'applique au texte sélectionné ou au prochain texte`, action: () => choisirTailleTexte(nom) });
+
+  const gA = groupe(haut);
+  boutons.annuler = bouton(gA, { ic: '↶', lb: 'Annuler', titre: 'Annuler (Ctrl+Z)', action: annuler, cls: 'edition' });
+  boutons.retablir = bouton(gA, { ic: '↷', lb: 'Rétablir', titre: 'Rétablir (Ctrl+Y)', action: retablir, cls: 'edition' });
+  bouton(gA, { cls: 'edition', ic: '📎', lb: 'Importer', titre: 'Importer une photo ou un PDF (I). Aussi : glisser-déposer un fichier, ou Ctrl+V.', action: () => ouvrirImport() });
+  boutons.recherche = bouton(gA, { ic: '🔍', lb: 'Rechercher', titre: 'Rechercher dans les textes, formules, noms de fichiers, signets et le contenu des PDF (Ctrl+F)', action: () => ouvrirRecherche(!rechercheOuverte()) });
+  boutons.signets = bouton(gA, { ic: '🔖', lb: 'Signets', titre: 'Afficher / cacher la liste des signets (L). Ajouter un signet ici : B', action: () => ouvrirPanneauSignets(!panneauOuvert()) });
+  boutons.supprimer = bouton(gA, { ic: '🗑️', lb: 'Supprimer', titre: 'Supprimer la sélection (Suppr)', action: supprimerSelection, cls: 'edition' });
+
+  const bas = $('#barreBasD');
+  bas.addEventListener('mousedown', e => e.preventDefault());
+  const gZ = groupe(bas);
+  bouton(gZ, { ic: '−', lb: 'Zoom −', titre: 'Dézoomer (−)', action: () => zoomerAutour(W / 2, H / 2, 0.8) });
+  bouton(gZ, { lb: '100 %', titre: 'Niveau de zoom — cliquer pour revenir à 100 % au même endroit', id: 'zoomTexte', action: () => zoomerAutour(W / 2, H / 2, 1 / cam.z) });
+  bouton(gZ, { ic: '+', lb: 'Zoom +', titre: 'Zoomer (+). Molette : zoom centré sur le curseur.', action: () => zoomerAutour(W / 2, H / 2, 1.25) });
+  bouton(gZ, { ic: '⌖', lb: 'Recentrer', titre: 'Recentrer : revenir à l\'origine, zoom 100 % (0)', action: recentrer });
+  bouton(gZ, { ic: '⛶', lb: 'Tout voir', titre: 'Cadrer tout le contenu (F)', action: toutVoir });
+  boutons.theme = bouton(gZ, { ic: '🌙', lb: 'Sombre', titre: 'Passer en mode sombre / clair (D)', action: () => appliquerTheme(!sombre, true) });
+  boutons.carte = bouton(gZ, { ic: '🗺️', lb: 'Carte', titre: 'Afficher / cacher la mini-carte (N)', action: () => ouvrirCarte(!carteOuverte()), cls: 'boutonCarte' });
+
+  construirePanneauSignets();
+  construireEtape5();
+  initTheme();
+  $('#bArreterVocal').onclick = () => arreterVocal(false);
+  $('#bAnnulerVocal').onclick = () => arreterVocal(true);
+  $('#etat').addEventListener('click', async () => {
+    const sy = stockage && stockage.drive ? stockage.etatSync() : null;
+    if (sy && sy.reconnexion) { await sauvegarderMaintenant(); seConnecterGoogle(false); return; }
+    if (sy && sy.attente) { synchroniser(); return; }
+    if (!erreurSauvegarde) return;
+    try { await stockage.poignee.requestPermission({ mode: 'readwrite' }); } catch (_) {}
+    sale = true; sauvegarderMaintenant();
+  });
+}
+function majBoutons() {
+  for (const o of ['selection', 'main', 'crayon', 'gomme', 'texte', 'vocal', 'formule']) boutons['o_' + o].classList.toggle('actif', etat.outil === o);
+  const gomme = etat.outil === 'gomme';
+  boutons.gTaille.querySelector('.etiq').textContent = gomme ? 'Taille gomme' : 'Épaisseur';
+  for (let i = 0; i < 4; i++) {
+    const b = boutons['t_' + i];
+    const actif = gomme ? etat.gommeIdx === i : etat.epaisseurIdx === i;
+    b.classList.toggle('actif', actif);
+    if (gomme) {
+      const d = [6, 10, 15, 20][i];
+      b.querySelector('.ic').innerHTML = `<span class="cercle" style="width:${d}px;height:${d}px"></span>`;
+      b.querySelector('.lb').textContent = NOMS_GOMMES[i];
+      b.title = `Taille de gomme : ${NOMS_GOMMES[i]} (${i + 1}) — constante à l'écran`;
+    } else {
+      const d = [4, 7, 11, 17][i];
+      b.querySelector('.ic').innerHTML = `<span class="rond" style="width:${d}px;height:${d}px;color:${encre(etat.couleur)}"></span>`;
+      b.querySelector('.lb').textContent = NOMS_EPAISSEURS[i];
+      b.title = `Épaisseur : ${NOMS_EPAISSEURS[i]} (${i + 1}) — constante à l'écran, quel que soit le zoom`;
+    }
+  }
+  for (const [c] of COULEURS) { boutons['c_' + c].classList.toggle('actif', etat.couleur === c); boutons['c_' + c].style.background = encre(c); }
+  for (const nom of Object.keys(TAILLES_TEXTE)) boutons['x_' + nom].classList.toggle('actif', etat.tailleTexte === nom);
+  boutons.annuler.disabled = !pileAnnuler.length;
+  boutons.retablir.disabled = !pileRetablir.length;
+  boutons.supprimer.disabled = !selection.size;
+}
+
+/* ------------------------- IndexedDB (petit stockage) ------------------------- */
+let bd = null;
+function ouvrirBD() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('secondbrain', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+function bdLire(cle) {
+  return new Promise((res, rej) => { const r = bd.transaction('kv').objectStore('kv').get(cle); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+}
+function bdEcrire(cle, val) {
+  return new Promise((res, rej) => { const t = bd.transaction('kv', 'readwrite'); t.objectStore('kv').put(val, cle); t.oncomplete = () => res(); t.onerror = () => rej(t.error); });
+}
+
+/* ------------------------------------------------------------------------
+   PLUSIEURS APPAREILS (PC + tablette) SANS CONFLIT
+   Chaque appareil n'écrit QUE son propre fichier : le PC écrit tableau.json,
+   la tablette écrira tableau-tablette.json (via l'API Google Drive). Chaque
+   fichier contient le tableau complet. On fusionne élément par élément :
+   pour un même id, la version la plus récente (champ t) gagne ; les
+   suppressions sont gardées dans « supprimes » {id: t}.
+   ------------------------------------------------------------------------ */
+const RE_TABLEAUX = /^tableau.*\.json$/i;   // inclut les copies de conflit de Drive « tableau (1).json »
+function fichierPropre() { return stockage.appareil === 'pc' ? 'tableau.json' : `tableau-${stockage.appareil}.json`; }
+
+/* Stockage « dossier local » (File System Access API). Une version
+   « Google Drive » pour la tablette fournira les mêmes fonctions. */
+function stockageLocal(h) {
+  async function dossierDe(chemin, creer) {
+    const parts = chemin.split('/'), nom = parts.pop(); let d = h;
+    for (const p of parts) d = await d.getDirectoryHandle(p, { create: creer });
+    return [d, nom];
+  }
+  const introuvable = err => { if (err.name === 'NotFoundError') return null; throw err; };
+  return {
+    nom: h.name, appareil: 'pc', poignee: h,
+    async lire(chemin) {
+      try { const [d, n] = await dossierDe(chemin, false); const f = await (await d.getFileHandle(n)).getFile(); return { texte: await f.text(), date: f.lastModified }; }
+      catch (err) { return introuvable(err); }
+    },
+    async ecrire(chemin, texte) {
+      const [d, n] = await dossierDe(chemin, true); const fh = await d.getFileHandle(n, { create: true });
+      const w = await fh.createWritable(); await w.write(texte); await w.close();
+      return (await fh.getFile()).lastModified;
+    },
+    async lister(sous, filtre) {
+      const d = sous ? await h.getDirectoryHandle(sous, { create: true }) : h, res = [];
+      for await (const [nom, e] of d.entries()) if (e.kind === 'file' && (!filtre || filtre.test(nom))) res.push({ nom, date: (await e.getFile()).lastModified });
+      return res;
+    },
+    async lireBlob(chemin) {
+      try { const [d, n] = await dossierDe(chemin, false); return await (await d.getFileHandle(n)).getFile(); }
+      catch (err) { return introuvable(err); }
+    },
+    async existe(chemin) { try { const [d, n] = await dossierDe(chemin, false); await d.getFileHandle(n); return true; } catch (err) { return introuvable(err) ?? false; } },
+    async supprimer(chemin) { const [d, n] = await dossierDe(chemin, false); await d.removeEntry(n); },
+    async creerDossier(nom) { await h.getDirectoryHandle(nom, { create: true }); }
+  };
+}
+
+/* ------------------------- Fichier tableau.json ------------------------- */
+function remplaceur(k, v) { return k[0] === '_' ? undefined : v; }
+function serialiser() {
+  const entete = Object.assign({}, extras, {
+    format: 'secondbrain-tableau', version: VERSION_FORMAT, idTableau, cree: creeLe,
+    appareil: stockage ? stockage.appareil : 'pc',
+    modifie: dernierModif, modifieTexte: new Date(dernierModif || Date.now()).toISOString(),
+    documentation: DOC, camera: { x: cam.x, y: cam.y, zoom: cam.z },
+    supprimes: Object.fromEntries(supprimes)
+  });
+  const lignes = elements.concat(listeSignets(), [...inconnus.values()]).map(el => '    ' + JSON.stringify(el, remplaceur));
+  const s = JSON.stringify(entete, null, 2);
+  return s.slice(0, -2) + ',\n  "elements": [\n' + lignes.join(',\n') + '\n  ]\n}\n';
+}
+function nouveauTableau() {
+  return { format: 'secondbrain-tableau', version: VERSION_FORMAT, idTableau: nouvelId(), cree: new Date().toISOString(),
+           modifie: 0, camera: { x: 0, y: 0, zoom: 1 }, supprimes: {}, elements: [] };
+}
+function migrer(d) {
+  // Les futures versions du format ajouteront leurs conversions ici (ex. : if (d.version === 1) {...; d.version = 2}).
+  if (!d.version) d.version = 1;
+  return d;
+}
+const typeConnu = el => (el.type === 'signet' && isFinite(el.x) && isFinite(el.y) && el.zoom > 0) || (el.type === 'lien' && typeof el.signet === 'string' && el.largeur > 0) || (estMedia(el) && typeof el.fichier === 'string' && el.largeur > 0 && el.hauteur > 0) || (el.type === 'trait' && Array.isArray(el.points) && el.points.length) || (el.type === 'texte' && typeof el.texte === 'string') || (el.type === 'formule' && typeof el.latex === 'string' && el.largeur > 0 && el.hauteur > 0 && el.taille > 0);
+function charger(d) {
+  d = migrer(d);
+  if (d.version > VERSION_FORMAT) alert('Ce tableau a été créé par une version plus récente de l\'application. Certains éléments pourraient ne pas s\'afficher, mais ils seront conservés.');
+  const { format, version, idTableau: id, cree, appareil, modifie: mod, modifieTexte, documentation, camera, signets: sg, supprimes: sp, elements: els, ...reste } = d;
+  extras = reste; idTableau = id || nouvelId(); creeLe = cree || new Date().toISOString(); dernierModif = mod || 0;
+  signets = [];
+  elements = []; inconnus = new Map(); parId.clear(); signetsM.clear(); supprimes = new Map(Object.entries(sp || {}));
+  let maxOrdre = 0;
+  for (const [, t] of supprimes) dernierT = Math.max(dernierT, t);
+  for (const el of els || []) {
+    if (!el || !el.id) continue;
+    if (typeof el.t !== 'number') el.t = 0;
+    dernierT = Math.max(dernierT, el.t);
+    if (typeConnu(el)) {
+      if (typeof el.ordre !== 'number') el.ordre = maxOrdre + 1;
+      if (el.type === 'signet') { signetsM.set(el.id, el); parId.set(el.id, el); }
+      else { calculerBoite(el); elements.push(el); parId.set(el.id, el); }
+    } else inconnus.set(el.id, el);
+    if (typeof el.ordre === 'number') maxOrdre = Math.max(maxOrdre, el.ordre);
+  }
+  elements.sort((a, b) => a.ordre - b.ordre);
+  prochainOrdre = Math.floor(maxOrdre) + 1;
+  if (camera && isFinite(camera.x) && isFinite(camera.y) && camera.zoom > 0) cam = { x: camera.x, y: camera.y, z: borne(camera.zoom, ZOOM_MIN, ZOOM_MAX) };
+  pileAnnuler = []; pileRetablir = []; selection.clear();
+  sceneSale = true; demanderRendu(); majBoutons(); majSignets();
+}
+// Fusionne le contenu d'un autre fichier (autre appareil, brouillon, copie de conflit).
+// Retourne true si quelque chose a changé.
+function fusionner(d) {
+  let change = false;
+  const tLocal = id => { const el = parId.get(id) || inconnus.get(id); return el ? (el.t || 0) : (supprimes.has(id) ? supprimes.get(id) : -1); };
+  const oter = id => { if (parId.has(id)) { retirer(id); selection.delete(id); } inconnus.delete(id); };
+  for (const el of d.elements || []) {
+    if (!el || !el.id) continue;
+    const t = typeof el.t === 'number' ? el.t : 0;
+    if (t <= tLocal(el.id)) continue;
+    oter(el.id); supprimes.delete(el.id); el.t = t;
+    if (typeConnu(el)) inserer(el); else inconnus.set(el.id, el);
+    if (typeof el.ordre === 'number') prochainOrdre = Math.max(prochainOrdre, Math.floor(el.ordre) + 1);
+    dernierT = Math.max(dernierT, t); change = true;
+  }
+  for (const [id, t] of Object.entries(d.supprimes || {})) {
+    if (t <= tLocal(id)) continue;
+    oter(id); supprimes.set(id, t); dernierT = Math.max(dernierT, t); change = true;
+  }
+  if (change) {
+    if (edition && edition.id && !parId.has(edition.id)) edition.id = null;
+    nettoyerSelection(); dernierModif = Date.now(); sceneSale = true; demanderRendu(); majBoutons(); majSignets();
+  }
+  return change;
+}
+
+/* ----------------------------- Sauvegarde ----------------------------- */
+let stockage = null;
+let minuterie = null, sale = false, enCours = false, encore = false, erreurSauvegarde = null;
+let derniereHorodatee = 0, minuterieCamera = null;
+const datesVues = new Map();   // nom de fichier → date de dernière lecture/écriture
+
+function planifierSauvegarde() { sale = true; majEtat(); clearTimeout(minuterie); minuterie = setTimeout(sauvegarderMaintenant, 1000); }
+function planifierCamera() {
+  clearTimeout(minuterieCamera);
+  minuterieCamera = setTimeout(() => { if (bd && idTableau) bdEcrire('camera', { idTableau, x: cam.x, y: cam.y, z: cam.z }).catch(() => {}); }, 400);
+}
+async function sauvegarderMaintenant() {
+  clearTimeout(minuterie);
+  if (!stockage || lectureSeule) { sale = false; return; }
+  if (enCours) { encore = true; return; }
+  if (!sale) return;
+  enCours = true; sale = false; majEtat();
+  const texte = serialiser();
+  try {
+    datesVues.set(fichierPropre(), await stockage.ecrire(fichierPropre(), texte));
+    erreurSauvegarde = null;
+    ecrireMiroir();
+    if (Date.now() - derniereHorodatee > INTERVALLE_SAUVEGARDE_HORODATEE) await creerSauvegardeHorodatee(texte);
+  } catch (err) {
+    console.error('Erreur de sauvegarde', err);
+    erreurSauvegarde = err; sale = true;
+    clearTimeout(minuterie); minuterie = setTimeout(sauvegarderMaintenant, 5000);
+  }
+  enCours = false; majEtat();
+  if (encore) { encore = false; if (sale && !erreurSauvegarde) sauvegarderMaintenant(); }
+}
+function horodatage() {
+  const d = new Date(), z = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}_${z(d.getHours())}-${z(d.getMinutes())}-${z(d.getSeconds())}`;
+}
+async function creerSauvegardeHorodatee(texte) {
+  try {
+    derniereHorodatee = Date.now();
+    const pre = stockage.appareil === 'pc' ? 'tableau' : stockage.appareil;   // chaque appareil gère ses propres copies
+    await stockage.ecrire(`sauvegardes/${pre}_${horodatage()}.json`, texte);
+    const noms = (await stockage.lister('sauvegardes', new RegExp(`^${pre}_.*\\.json$`))).map(f => f.nom).sort();
+    while (noms.length > NB_SAUVEGARDES) await stockage.supprimer('sauvegardes/' + noms.shift());
+  } catch (err) { console.warn('Sauvegarde horodatée impossible', err); }
+}
+// Regarde toutes les 4 s si un autre appareil (ou Claude, ou Drive) a modifié un fichier tableau*.json.
+let verifEnCours = false;
+async function verifierAutres() {
+  if (!stockage || verifEnCours || geste || enCours || document.visibilityState !== 'visible') return;
+  verifEnCours = true;
+  try {
+    for (const f of await stockage.lister('', RE_TABLEAUX)) {
+      if (datesVues.get(f.nom) === f.date) continue;
+      if (geste || enCours) break;               // on réessaiera au prochain tour
+      const r = await stockage.lire(f.nom); if (!r) continue;
+      datesVues.set(f.nom, r.date);
+      let d; try { d = JSON.parse(r.texte); } catch (_) { continue; }   // fichier en cours de synchronisation
+      if (d.idTableau && d.idTableau !== idTableau) continue;
+      if (fusionner(d)) { if (lectureSeule) ecrireMiroir(); else planifierSauvegarde(); }
+    }
+  } catch (err) { console.warn('Vérification des autres fichiers impossible', err); }
+  verifEnCours = false;
+}
+setInterval(verifierAutres, 4000);
+
+function majEtat() {
+  if (!$('#etat')) return;
+  const el = $('#etat');
+  el.classList.toggle('erreur', !!erreurSauvegarde);
+  const sy = stockage && stockage.drive ? stockage.etatSync() : null;
+  el.classList.toggle('attente', !!(sy && (sy.reconnexion || sy.attente)));
+  if (sy && sy.reconnexion) { el.textContent = '🔑 Reconnecter Google' + (sy.attente ? ` (${sy.attente} en attente)` : ''); el.title = 'La connexion Google a expiré (elle dure une heure). Tes changements sont gardés sur l\'appareil : touche ici pour te reconnecter et les envoyer.'; }
+  else if (sy && sy.attente) { el.textContent = `☁️ Hors ligne · ${sy.attente} en attente`; el.title = 'Tes changements sont gardés sur l\'appareil et seront envoyés dans Google Drive au retour du réseau.'; }
+  else if (sy && lectureSeule) { el.textContent = sy.horsLigne ? '☁️ Hors ligne (copie locale)' : '👁 Lecture seule'; el.title = 'Sur ce téléphone, on consulte le tableau sans le modifier.'; }
+  else if (erreurSauvegarde) { el.textContent = '⚠ Erreur de sauvegarde — cliquer pour réessayer'; el.title = String(erreurSauvegarde); }
+  else if (sale || enCours) { el.textContent = 'Sauvegarde…'; el.title = 'Enregistrement en cours'; }
+  else { el.textContent = '✓ Sauvegardé'; el.title = 'Tout est enregistré dans ' + (stockage ? fichierPropre() : 'tableau.json') + ' (Ctrl+S pour forcer)'; }
+}
+function ecrireBrouillon() {
+  if (!bd || !stockage || !(sale || enCours)) return;
+  try { bdEcrire('brouillon', { idTableau, modifie: dernierModif, json: serialiser() }).catch(() => {}); } catch (_) {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { ecrireBrouillon(); sauvegarderMaintenant(); }
+  else verifierAutres();
+});
+window.addEventListener('pagehide', ecrireBrouillon);
+window.addEventListener('beforeunload', e => {
+  if (edition) terminerEdition();
+  if (enreg && !enreg.prepa) { e.preventDefault(); e.returnValue = ''; return; }   // un vocal est en cours d'enregistrement
+  if (sale || enCours) { ecrireBrouillon(); sauvegarderMaintenant(); e.preventDefault(); e.returnValue = ''; }
+});
+
+/* =====================================================================
+   ÉTAPE 6 — TABLETTE ET IPHONE (GOOGLE DRIVE + APPLI INSTALLABLE)
+   - Sur le PC, la page est ouverte comme fichier local : rien ne change
+     (dossier local synchronisé par Google Drive pour ordinateur).
+   - En ligne (GitHub Pages, https) : les données sont lues et écrites
+     directement dans le dossier « SecondBrain » de Google Drive (API Drive).
+       · Android (tablette) : écrit SEULEMENT tableau-tablette.json.
+       · iPhone : lecture seule (n'écrit rien).
+   - Connexion Google par redirection (OAuth 2.0, jeton d'une heure) : pas de
+     fenêtre pop-up, ce qui marche aussi dans une appli installée.
+   - Hors ligne : la dernière copie du tableau est gardée sur l'appareil
+     (IndexedDB « miroir ») et les fichiers déjà vus restent consultables ;
+     les modifications faites hors ligne sont mises en file d'attente et
+     envoyées au retour du réseau.
+   ===================================================================== */
+const GOOGLE_CLIENT_ID = '';   // identifiant OAuth « Application Web » (Google Cloud) — rempli à l'étape 6
+const DOSSIER_DRIVE = 'SecondBrain';
+const PORTEE_DRIVE = 'https://www.googleapis.com/auth/drive';
+const API_DRIVE = 'https://www.googleapis.com/drive/v3', UPLOAD_DRIVE = 'https://www.googleapis.com/upload/drive/v3';
+const params = new URLSearchParams(location.search);
+const MODE_DRIVE = location.protocol === 'https:' || params.has('drive');
+const EST_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const EST_ANDROID = /Android/i.test(navigator.userAgent);
+const APPAREIL = params.get('appareil') || (EST_IOS ? 'iphone' : EST_ANDROID ? 'tablette' : 'web');
+const lectureSeule = MODE_DRIVE && (APPAREIL === 'iphone' || params.has('lecture'));
+if (lectureSeule) document.documentElement.classList.add('lecture');
+
+// ---------- Jeton Google (OAuth 2.0 « implicite », par redirection) ----------
+const URL_APP = location.origin + location.pathname;
+function lireJeton() {
+  try { const j = JSON.parse(localStorage.getItem('sb_jeton') || 'null'); return j && j.expire > Date.now() + 60000 ? j : null; } catch (_) { return null; }
+}
+// Au retour de Google, le jeton est dans l'adresse (#access_token=…). On le range et on nettoie l'adresse.
+function recupererJetonRetour() {
+  if (!location.hash.includes('access_token=') && !location.hash.includes('error=')) return null;
+  const h = new URLSearchParams(location.hash.slice(1));
+  history.replaceState(null, '', URL_APP + location.search);
+  let attendu = null; try { attendu = sessionStorage.getItem('sb_etat_oauth'); sessionStorage.removeItem('sb_etat_oauth'); } catch (_) {}
+  if (h.get('error')) return { erreur: h.get('error') };
+  if (!attendu || h.get('state') !== attendu) return { erreur: 'réponse inattendue (state)' };
+  const j = { jeton: h.get('access_token'), expire: Date.now() + (Number(h.get('expires_in')) || 3600) * 1000 };
+  try { localStorage.setItem('sb_jeton', JSON.stringify(j)); } catch (_) {}
+  return j;
+}
+function seConnecterGoogle(silencieux) {
+  // On enregistre tout avant de quitter la page.
+  try { if (stockage && (sale || enCours)) ecrireBrouillon(); } catch (_) {}
+  const etatOauth = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  try { sessionStorage.setItem('sb_etat_oauth', etatOauth); localStorage.setItem('sb_derniere_connexion', String(Date.now())); } catch (_) {}
+  const q = new URLSearchParams({ client_id: GOOGLE_CLIENT_ID, redirect_uri: URL_APP, response_type: 'token', scope: PORTEE_DRIVE,
+    include_granted_scopes: 'true', state: etatOauth });
+  if (silencieux) q.set('prompt', 'none');
+  const indice = (() => { try { return localStorage.getItem('sb_compte'); } catch (_) { return null; } })();
+  if (indice) q.set('login_hint', indice);
+  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + q;
+}
+
+// ---------- Appels à l'API Drive ----------
+class ErreurDrive extends Error {}
+const horsLigne = msg => Object.assign(new ErreurDrive(msg || 'Pas de réseau'), { horsLigne: true });
+const reconnexion = () => Object.assign(new ErreurDrive('Connexion Google expirée'), { reconnexion: true });
+let jetonDrive = null;
+async function apiDrive(url, opts = {}) {
+  if (!jetonDrive || jetonDrive.expire < Date.now() + 30000) { jetonDrive = lireJeton(); if (!jetonDrive) throw reconnexion(); }
+  let r;
+  try { r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), Authorization: 'Bearer ' + jetonDrive.jeton } }); }
+  catch (_) { throw horsLigne(); }
+  if (r.status === 401) { jetonDrive = null; try { localStorage.removeItem('sb_jeton'); } catch (_) {} throw reconnexion(); }
+  if (!r.ok) {
+    let msg = 'Erreur Google Drive ' + r.status;
+    try { const j = await r.json(); if (j.error && j.error.message) msg += ' : ' + j.error.message; } catch (_) {}
+    if (r.status >= 500 || r.status === 429) throw horsLigne(msg);
+    throw new ErreurDrive(msg);
+  }
+  return r;
+}
+const qDrive = s => "'" + s.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
+const dateDrive = f => Date.parse(f.modifiedTime) || 0;
+
+/* Stockage « Google Drive » : mêmes fonctions que stockageLocal
+   (lire, lireBlob, ecrire, existe, lister, supprimer, creerDossier). */
+function stockageDrive(racineId, nomDossier) {
+  const dossiers = new Map([['', racineId]]);    // chemin de dossier → id
+  const fichiersId = new Map();                  // chemin de fichier → id
+  let attente = [];                              // chemins en attente d'envoi (contenu dans IndexedDB)
+  let etat = { horsLigne: false, reconnexion: false };
+  const noter = err => { if (err.horsLigne) etat.horsLigne = true; if (err.reconnexion) etat.reconnexion = true; return err; };
+  const ok = () => { etat.horsLigne = false; etat.reconnexion = false; };
+  async function idDossier(chemin, creer) {
+    if (dossiers.has(chemin)) return dossiers.get(chemin);
+    const parts = chemin.split('/'), nom = parts.pop(), parent = await idDossier(parts.join('/'), creer);
+    if (!parent) return null;
+    const r = await (await apiDrive(`${API_DRIVE}/files?` + new URLSearchParams({ q: `name=${qDrive(nom)} and ${qDrive(parent)} in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`, fields: 'files(id)', pageSize: '10' }))).json();
+    let id = r.files && r.files[0] && r.files[0].id;
+    if (!id && creer) id = (await (await apiDrive(`${API_DRIVE}/files?fields=id`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nom, mimeType: 'application/vnd.google-apps.folder', parents: [parent] }) })).json()).id;
+    if (id) dossiers.set(chemin, id);
+    return id || null;
+  }
+  const decouper = chemin => { const i = chemin.lastIndexOf('/'); return [i < 0 ? '' : chemin.slice(0, i), chemin.slice(i + 1)]; };
+  async function trouver(chemin) {
+    if (fichiersId.has(chemin)) return fichiersId.get(chemin);
+    const [d, nom] = decouper(chemin), pid = await idDossier(d, false);
+    if (!pid) return null;
+    const r = await (await apiDrive(`${API_DRIVE}/files?` + new URLSearchParams({ q: `name=${qDrive(nom)} and ${qDrive(pid)} in parents and trashed=false`, fields: 'files(id,modifiedTime)', orderBy: 'modifiedTime desc', pageSize: '5' }))).json();
+    const f = r.files && r.files[0];
+    if (f) fichiersId.set(chemin, f.id);
+    return f ? f.id : null;
+  }
+  async function envoyer(chemin, contenu) {
+    const blob = contenu instanceof Blob ? contenu : new Blob([contenu], { type: 'application/json' });
+    let id = await trouver(chemin), f;
+    if (id) {
+      try { f = await (await apiDrive(`${UPLOAD_DRIVE}/files/${id}?uploadType=media&fields=id,modifiedTime`, { method: 'PATCH', headers: { 'Content-Type': blob.type || 'application/octet-stream' }, body: blob })).json(); }
+      catch (err) { if (err.horsLigne || err.reconnexion) throw err; fichiersId.delete(chemin); id = null; }   // supprimé entre-temps : on recrée
+    }
+    if (!id) {
+      const [d, nom] = decouper(chemin), pid = await idDossier(d, true);
+      const meta = { name: nom, parents: [pid] };
+      if (blob.size > 4 * 1024 * 1024) {      // gros fichier : envoi « reprenable » en deux temps
+        const r = await apiDrive(`${UPLOAD_DRIVE}/files?uploadType=resumable&fields=id,modifiedTime`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Upload-Content-Type': blob.type || 'application/octet-stream' }, body: JSON.stringify(meta) });
+        f = await (await apiDrive(r.headers.get('Location'), { method: 'PUT', headers: { 'Content-Type': blob.type || 'application/octet-stream' }, body: blob })).json();
+      } else {
+        const fd = new FormData();
+        fd.append('metadata', new Blob([JSON.stringify(meta)], { type: 'application/json' }));
+        fd.append('file', blob);
+        f = await (await apiDrive(`${UPLOAD_DRIVE}/files?uploadType=multipart&fields=id,modifiedTime`, { method: 'POST', body: fd })).json();
+      }
+      fichiersId.set(chemin, f.id);
+    }
+    return dateDrive(f);
+  }
+  async function majAttente() { if (bd) await bdEcrire('attente', attente).catch(() => {}); }
+  const st = {
+    nom: nomDossier, appareil: APPAREIL, drive: true,
+    async init() { if (bd) attente = (await bdLire('attente').catch(() => null)) || []; },
+    etatSync: () => ({ ...etat, attente: attente.length }),
+    async lire(chemin) {
+      const id = await trouver(chemin).catch(e => { throw noter(e); }); if (!id) return null;
+      const meta = await (await apiDrive(`${API_DRIVE}/files/${id}?fields=modifiedTime`).catch(e => { throw noter(e); })).json();
+      const texte = await (await apiDrive(`${API_DRIVE}/files/${id}?alt=media`).catch(e => { throw noter(e); })).text();
+      ok(); return { texte, date: dateDrive(meta) };
+    },
+    async ecrire(chemin, contenu) {
+      if (lectureSeule) throw new ErreurDrive('Lecture seule');
+      if (contenu instanceof Blob && bd) bdEcrire('blob:' + chemin, contenu).catch(() => {});   // gardé aussi sur l'appareil
+      if (!attente.includes(chemin)) {
+        try { const d = await envoyer(chemin, contenu); ok(); return d; }
+        catch (err) { if (!(err.horsLigne || err.reconnexion)) throw err; noter(err); }
+      }
+      // Pas de réseau ou connexion expirée : on garde le contenu et on l'enverra plus tard.
+      if (bd) await bdEcrire('attente:' + chemin, contenu);
+      if (!attente.includes(chemin)) { attente.push(chemin); await majAttente(); }
+      return Date.now();
+    },
+    async vider() {     // envoie ce qui attend ; retourne true si tout est parti
+      while (attente.length) {
+        const chemin = attente[0], contenu = bd ? await bdLire('attente:' + chemin).catch(() => null) : null;
+        if (contenu != null) {
+          try { await envoyer(chemin, contenu); ok(); }
+          catch (err) { noter(err); if (err.horsLigne || err.reconnexion) return false; console.warn('Envoi abandonné', chemin, err); }
+        }
+        attente.shift(); await majAttente();
+        if (bd) { const t = bd.transaction('kv', 'readwrite'); t.objectStore('kv').delete('attente:' + chemin); }
+      }
+      return true;
+    },
+    async lister(sous, filtre) {
+      try {
+        const pid = await idDossier(sous, false); if (!pid) return [];
+        const res = []; let page = '';
+        do {
+          const p = new URLSearchParams({ q: `${qDrive(pid)} in parents and trashed=false and mimeType!='application/vnd.google-apps.folder'`, fields: 'nextPageToken,files(id,name,modifiedTime)', pageSize: '1000' });
+          if (page) p.set('pageToken', page);
+          const r = await (await apiDrive(`${API_DRIVE}/files?` + p)).json();
+          for (const f of r.files || []) if (!filtre || filtre.test(f.name)) { res.push({ nom: f.name, date: dateDrive(f) }); fichiersId.set(sous ? sous + '/' + f.name : f.name, f.id); }
+          page = r.nextPageToken;
+        } while (page);
+        ok(); return res;
+      } catch (err) { throw noter(err); }
+    },
+    async lireBlob(chemin) {
+      if (attente.includes(chemin) && bd) { const b = await bdLire('attente:' + chemin).catch(() => null); if (b) return b; }
+      if (bd) { const b = await bdLire('blob:' + chemin).catch(() => null); if (b) return b; }   // déjà vu : marche hors ligne
+      const id = await trouver(chemin).catch(e => { throw noter(e); }); if (!id) return null;
+      const b = await (await apiDrive(`${API_DRIVE}/files/${id}?alt=media`).catch(e => { throw noter(e); })).blob();
+      if (bd) bdEcrire('blob:' + chemin, b).catch(() => {});
+      ok(); return b;
+    },
+    async existe(chemin) {
+      if (attente.includes(chemin)) return true;
+      try { return !!(await trouver(chemin)); } catch (err) { noter(err); return false; }
+    },
+    async supprimer(chemin) {      // mis à la corbeille de Drive (récupérable 30 jours)
+      const id = await trouver(chemin); if (!id) return;
+      await apiDrive(`${API_DRIVE}/files/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
+      fichiersId.delete(chemin);
+    },
+    async creerDossier(nom) { if (!lectureSeule) await idDossier(nom, true); }
+  };
+  return st;
+}
+// Trouve le dossier « SecondBrain » de Google Drive (de préférence celui qui contient tableau.json).
+async function trouverDossierDrive() {
+  const r = await (await apiDrive(`${API_DRIVE}/files?` + new URLSearchParams({ q: `name=${qDrive(DOSSIER_DRIVE)} and mimeType='application/vnd.google-apps.folder' and trashed=false`, fields: 'files(id,name)', pageSize: '20' }))).json();
+  const liste = r.files || [];
+  for (const f of liste) {
+    const t = await (await apiDrive(`${API_DRIVE}/files?` + new URLSearchParams({ q: `name='tableau.json' and ${qDrive(f.id)} in parents and trashed=false`, fields: 'files(id)' }))).json();
+    if (t.files && t.files.length) return f.id;
+  }
+  return liste[0] ? liste[0].id : null;
+}
+async function infoCompte() {
+  try { const r = await (await apiDrive(`${API_DRIVE}/about?fields=user(emailAddress)`)).json(); if (r.user) localStorage.setItem('sb_compte', r.user.emailAddress); } catch (_) {}
+}
+// Copie locale du tableau (pour ouvrir l'app sans réseau).
+function ecrireMiroir() {
+  if (!MODE_DRIVE || !bd || !idTableau) return;
+  try { bdEcrire('miroir', { idTableau, json: serialiser() }).catch(() => {}); } catch (_) {}
+}
+// Envoie régulièrement ce qui attend.
+async function synchroniser() {
+  if (!stockage || !stockage.drive) return;
+  const avant = stockage.etatSync();
+  if (avant.attente && navigator.onLine !== false && lireJeton()) { await stockage.vider(); majEtat(); }
+  if (avant.horsLigne || avant.reconnexion) majEtat();
+}
+setInterval(synchroniser, 10000);
+window.addEventListener('online', () => { synchroniser(); verifierAutres(); });
+window.addEventListener('offline', () => majEtat());
+
+async function demarrageDrive() {
+  const retour = recupererJetonRetour();
+  if (!GOOGLE_CLIENT_ID) {
+    accueil(`<h1>Second brain</h1><p class="msgErreur">Configuration Google pas encore faite.</p><p>Il manque l'identifiant Google Cloud (étape 6). Claude l'ajoutera dès que tu le lui donnes.</p>`);
+    return;
+  }
+  if (retour && retour.erreur) {
+    // prompt=none a échoué (pas connecté, ou accord à redonner) : on demande normalement.
+    if (retour.erreur === 'interaction_required' || retour.erreur === 'login_required' || retour.erreur === 'consent_required') { ecranGoogle(); return; }
+    ecranGoogle('Connexion Google refusée ou annulée (' + retour.erreur + ').'); return;
+  }
+  jetonDrive = lireJeton();
+  if (!jetonDrive) {
+    // Jeton expiré : si on s'est déjà connecté, on tente une reconnexion automatique sans écran.
+    let deja = null; try { deja = localStorage.getItem('sb_compte'); } catch (_) {}
+    if (deja && navigator.onLine !== false) { accueil('<h1>Second brain</h1><p>Reconnexion à Google Drive…</p>'); seConnecterGoogle(true); return; }
+    if (navigator.onLine === false) { await ouvrirDrive(null); return; }   // hors ligne : copie locale
+    ecranGoogle(); return;
+  }
+  await ouvrirDrive(jetonDrive);
+}
+function ecranGoogle(msg) {
+  accueil(`<h1>Second brain</h1>
+    ${msg ? `<p class="msgErreur">${msg}</p>` : ''}
+    <p>${lectureSeule ? 'Consultation de ton tableau (lecture seule sur ce téléphone).' : 'Ton tableau est dans ton Google Drive, dossier <b>' + DOSSIER_DRIVE + '</b>.'}
+    Connecte-toi avec le compte Google de ce dossier.</p>
+    <div class="boutons"><button id="bGoogle">🔑 Se connecter avec Google</button></div>`);
+  $('#bGoogle').onclick = () => seConnecterGoogle(false);
+}
+async function ouvrirDrive(jeton) {
+  accueil('<h1>Second brain</h1><p>Ouverture de ton tableau dans Google Drive…</p>');
+  let racine = null;
+  try { racine = localStorage.getItem('sb_dossier_drive'); } catch (_) {}
+  try {
+    if (jeton) {
+      if (!racine) {
+        racine = await trouverDossierDrive();
+        if (!racine) { ecranGoogle(`Dossier « ${DOSSIER_DRIVE} » introuvable dans ce Google Drive. Es-tu connecté avec le bon compte ?`); return; }
+        try { localStorage.setItem('sb_dossier_drive', racine); } catch (_) {}
+      }
+      infoCompte();
+    }
+  } catch (err) {
+    if (err.reconnexion) { ecranGoogle(); return; }
+    if (!err.horsLigne) { ecranGoogle('Erreur Google Drive : ' + err.message); return; }
+  }
+  if (!racine) { accueil('<h1>Second brain</h1><p class="msgErreur">Pas de réseau.</p><p>La première ouverture doit se faire avec Internet. Ensuite, l\'app marchera aussi hors ligne.</p>'); return; }
+  const st = stockageDrive(racine, DOSSIER_DRIVE);
+  await st.init();
+  await ouvrirStockage(st, '☁️ Google Drive · ' + DOSSIER_DRIVE + (lectureSeule ? ' · lecture seule' : ''), msg => ecranGoogle(msg));
+}
+
+// ---------- Appli installable (PWA) ----------
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker', err)));
+}
+
+/* ------------------------------ Démarrage ------------------------------ */
+function accueil(html) { $('#carteAccueil').innerHTML = html; $('#accueil').style.display = 'flex'; }
+async function demarrage() {
+  construireInterface(); redimensionner(); majBoutons(); majCurseur(); majEtat();
+  window.addEventListener('resize', redimensionner);
+  if (lectureSeule) choisirOutil('main');
+  if (MODE_DRIVE) { try { bd = await ouvrirBD(); } catch (err) { console.warn(err); } await demarrageDrive(); return; }
+  if (!('showDirectoryPicker' in window)) {
+    accueil(`<h1>Second brain</h1><p class="msgErreur">Ce navigateur ne permet pas d'écrire dans un dossier.</p><p>Ouvre ce fichier avec <b>Google Chrome</b> ou <b>Microsoft Edge</b> sur ton PC.</p>`);
+    return;
+  }
+  try { bd = await ouvrirBD(); } catch (err) { console.warn(err); }
+  const h = bd ? await bdLire('dossier').catch(() => null) : null;
+  if (h) {
+    let perm = 'prompt';
+    try { perm = await h.queryPermission({ mode: 'readwrite' }); } catch (_) {}
+    if (perm === 'granted') { await ouvrirDossier(h); return; }
+    ecranConnexion(h);
+  } else ecranConnexion(null);
+}
+function ecranConnexion(h, msg) {
+  accueil(`<h1>Second brain</h1>
+    ${msg ? `<p class="msgErreur">${msg}</p>` : ''}
+    <p>${h ? `Ton tableau est dans le dossier <b>« ${h.name} »</b>. Le navigateur demande ta confirmation pour y accéder.`
+            : `Choisis le dossier où seront enregistrées tes données (par exemple <b>SecondBrain</b> dans Google Drive). L'application y créera <code>tableau.json</code>, <code>fichiers/</code> et <code>sauvegardes/</code>.`}</p>
+    <div class="boutons">
+      ${h ? `<button id="bReco">📂 Ouvrir « ${h.name} »</button>` : ''}
+      <button id="bChoisir" class="${h ? 'second' : ''}">📁 Choisir ${h ? 'un autre' : 'le'} dossier de données</button>
+    </div>`);
+  if (h) $('#bReco').onclick = async () => {
+    try { if (await h.requestPermission({ mode: 'readwrite' }) === 'granted') await ouvrirDossier(h); }
+    catch (err) { ecranConnexion(h, 'Accès refusé : ' + err.message); }
+  };
+  $('#bChoisir').onclick = async () => {
+    try {
+      const nh = await window.showDirectoryPicker({ id: 'secondbrain', mode: 'readwrite' });
+      if (bd) await bdEcrire('dossier', nh);
+      await ouvrirDossier(nh);
+    } catch (err) { if (err.name !== 'AbortError') ecranConnexion(h, 'Impossible d\'ouvrir ce dossier : ' + err.message); }
+  };
+}
+async function ouvrirDossier(h) {
+  await ouvrirStockage(stockageLocal(h), '📁 ' + h.name, msg => ecranConnexion(h, msg));
+}
+async function ouvrirStockage(st, nomAffiche, siErreur) {
+  try {
+    let horsReseau = false;
+    try { await st.creerDossier('fichiers'); await st.creerDossier('sauvegardes'); }
+    catch (err) { if (!(st.drive && err.horsLigne)) throw err; horsReseau = true; }
+    const nomPropre = st.appareil === 'pc' ? 'tableau.json' : `tableau-${st.appareil}.json`;
+    // 1) Mon propre fichier ; s'il n'existe pas, je pars du fichier d'un autre appareil.
+    let donnees = null, texteFichier = null;
+    const ordre = nom => nom === nomPropre ? 0 : nom === 'tableau.json' ? 1 : 2;   // le fichier du PC d'abord
+    let fichiers = [];
+    if (!horsReseau) {
+      try { fichiers = (await st.lister('', RE_TABLEAUX)).sort((a, b) => ordre(a.nom) - ordre(b.nom)); }
+      catch (err) { if (!(st.drive && err.horsLigne)) throw err; horsReseau = true; }
+    }
+    if (lectureSeule) fichiers = fichiers.filter(f => f.nom !== nomPropre);
+    for (const nom of [...new Set([...(lectureSeule ? [] : [nomPropre]), ...fichiers.map(f => f.nom)])]) {
+      if (horsReseau) break;
+      let r; try { r = await st.lire(nom); } catch (err) { if (!(st.drive && err.horsLigne)) throw err; horsReseau = true; break; }
+      if (!r) continue;
+      try { donnees = JSON.parse(r.texte); texteFichier = nom === nomPropre ? r.texte : null; break; }
+      catch (err) {
+        if (nom === nomPropre) {
+          siErreur(`${nom} est illisible (${err.message}). Rien n'a été modifié. Une copie récente se trouve dans le dossier sauvegardes/ : renomme-la en tableau.json pour la restaurer.`);
+          return;
+        }
+      }
+    }
+    // Sans réseau (appli en ligne) : on repart de la copie gardée sur l'appareil.
+    if (horsReseau) {
+      const m = bd ? await bdLire('miroir').catch(() => null) : null;
+      if (!m) { siErreur('Pas de réseau, et aucune copie du tableau sur cet appareil pour l\'instant. Reconnecte-toi à Internet une première fois.'); return; }
+      donnees = JSON.parse(m.json);
+    }
+    stockage = st;
+    charger(donnees || nouveauTableau());
+    // 2) Brouillon de secours (si l'onglet a été fermé avant la fin d'une sauvegarde).
+    const brouillon = bd ? await bdLire('brouillon').catch(() => null) : null;
+    let change = false;
+    if (brouillon && brouillon.idTableau === idTableau) { try { change = fusionner(JSON.parse(brouillon.json)); } catch (_) {} }
+    pileAnnuler = []; pileRetablir = [];
+    const camBD = bd ? await bdLire('camera').catch(() => null) : null;
+    if (camBD && camBD.idTableau === idTableau && camBD.z > 0) cam = { x: camBD.x, y: camBD.y, z: borne(camBD.z, ZOOM_MIN, ZOOM_MAX) };
+    if (texteFichier && !lectureSeule) await creerSauvegardeHorodatee(texteFichier); // copie de l'état au début de la séance
+    $('#accueil').style.display = 'none';
+    $('#nomDossier').textContent = nomAffiche;
+    // 3) Fusion des fichiers des autres appareils.
+    await verifierAutres();
+    if ((change || !texteFichier) && !lectureSeule) { sale = true; sauvegarderMaintenant(); }
+    ecrireMiroir();
+    if (st.drive) synchroniser();
+    majEtat(); majBoutons(); sceneSale = true; demanderRendu();
+  } catch (err) {
+    console.error(err);
+    siErreur('Erreur à l\'ouverture du dossier : ' + err.message);
+  }
+}
+demarrage();
+</script>
+</body>
+</html>
