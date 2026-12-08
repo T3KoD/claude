@@ -4637,12 +4637,18 @@ function finGesteVis(e) {
   if (vis && g.page) peindrePageVis(g.page);
 }
 // ---------- Pincer pour zoomer (deux doigts) ; Ctrl + molette sur PC ----------
-let pinceVis = null;
+let pinceVis = null, commencerPincementVis = null, bougerPincementVis = null, finirPincementVis = null;
 function initPincementVis() {
   const corps = $('#visCorps');
   const info = t => { const [a, b] = t, r = corps.getBoundingClientRect(); return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, cx: (a.clientX + b.clientX) / 2 - r.left, cy: (a.clientY + b.clientY) / 2 - r.top }; };
+  commencerPincementVis = pts => {
+    if (!vis || (!vis.boites && !vis.img)) return;
+    terminerTexteVis(); if (gesteVis) { const p = gesteVis.page; gesteVis = null; if (p) peindrePageVis(p); }
+    pinceVis = { ...info(pts), z0: vis.zoom, sl: corps.scrollLeft, st: corps.scrollTop, l0: vis.img ? vis.img.offsetWidth : largeurPageVis() };
+  };
   corps.addEventListener('touchstart', e => {
     if (!vis || (!vis.boites && !vis.img) || e.touches.length !== 2) return;
+    if (verrouStylet && !passeDoigts) return;          // verrou : il faut garder les 2 doigts immobiles 0,5 s
     e.preventDefault(); terminerTexteVis();
     if (gesteVis) { const p = gesteVis.page; gesteVis = null; if (p) peindrePageVis(p); }      // le 1er doigt avait commencé un trait : on l'oublie
     const i = info(e.touches);
@@ -4650,8 +4656,11 @@ function initPincementVis() {
   }, { passive: false });
   corps.addEventListener('touchmove', e => {
     if (!pinceVis || e.touches.length < 2) return;
-    e.preventDefault();
-    const i = info(e.touches), g = pinceVis;
+    e.preventDefault(); bougerPincementVis(e.touches);
+  }, { passive: false });
+  bougerPincementVis = pts => {
+    if (!pinceVis || !vis) return;
+    const i = info(pts), g = pinceVis;
     vis.zoom = borne(g.z0 * i.d / g.d, ZOOM_MIN_VIS, 4);
     let l;
     if (vis.img) { vis.img.style.width = (vis.zoom * 100) + '%'; l = vis.img.offsetWidth; }
@@ -4659,8 +4668,9 @@ function initPincementVis() {
     const r = l / g.l0;
     corps.scrollLeft = (g.sl + g.cx) * r - i.cx; corps.scrollTop = (g.st + g.cy) * r - i.cy;
     $('#visZoom').textContent = Math.round(vis.zoom * 100) + ' %';
-  }, { passive: false });
-  const fin = e => { if (pinceVis && e.touches.length < 2) { pinceVis = null; const sl = corps.scrollLeft, st = corps.scrollTop; appliquerZoomVis(); corps.scrollLeft = sl; corps.scrollTop = st; } };
+  };
+  finirPincementVis = () => { if (!pinceVis) return; pinceVis = null; const sl = corps.scrollLeft, st = corps.scrollTop; appliquerZoomVis(); corps.scrollLeft = sl; corps.scrollTop = st; };
+  const fin = e => { if (pinceVis && e.touches.length < 2) finirPincementVis(); };
   corps.addEventListener('touchend', fin); corps.addEventListener('touchcancel', fin);
   corps.addEventListener('wheel', e => {
     if (!vis || !e.ctrlKey) return;                 // Ctrl + molette (ou pincer sur un pavé tactile)
@@ -4951,7 +4961,7 @@ function majBoutonsTactiles() {
     v.classList.toggle('verrouille', verrouStylet);
     v.querySelector('.ic').textContent = verrouStylet ? '🔒' : '🔓';
     v.querySelector('.lb').textContent = verrouStylet ? 'Stylet seul' : 'Verrou';
-    v.title = verrouStylet ? 'Verrou activé : seul le stylet agit (dessin et boutons). Toucher ce bouton pour déverrouiller.' : 'Activer le verrou : seul le stylet agit, la paume et les doigts sont ignorés partout (la vue ne bouge plus).';
+    v.title = verrouStylet ? 'Verrou activé : seul le stylet agit (dessin et boutons). Pour zoomer ou déplacer : poser 2 doigts et les garder immobiles une demi-seconde. Toucher ce bouton pour déverrouiller.' : 'Activer le verrou : seul le stylet agit, la paume et les doigts sont ignorés partout (la vue ne bouge plus ; 2 doigts gardés 0,5 s permettent quand même de zoomer et déplacer).';
   }
   document.documentElement.classList.toggle('verrou', verrouStylet);
 }
@@ -4965,11 +4975,46 @@ function basculerVerrou() {
   verrouStylet = !verrouStylet;
   if (verrouStylet && geste && (geste.type === 'pincer' || (geste.type === 'pan' && geste.tactile))) annulerGeste();
   if (verrouStylet) touches.clear();
+  doigtsVerrou.clear(); passeDoigts = null; clearTimeout(minuteurDoigts);
   majBoutonsTactiles();
+  if (verrouStylet) message('🔒 Stylet seul. Pour zoomer ou déplacer : garde 2 doigts posés une demi-seconde, puis bouge-les.', 4000);
 }
 // Le verrou bloque toute entrée qui n'est pas le stylet, avant tout le reste (phase de capture).
+// Avec le verrou : deux doigts posés et gardés immobiles 0,5 s = zoom / déplacement avec ces deux doigts,
+// jusqu'à ce qu'on les lève. Tout le reste (paume, autres doigts, souris) reste bloqué.
+const doigtsVerrou = new Map(); let passeDoigts = null, minuteurDoigts = null;
+const MAINTIEN_DOIGTS = 500, BOUGE_MAX_DOIGTS = 24;
+function suivreDoigtsVerrou(e) {
+  const id = e.pointerId;
+  if (e.type === 'pointerdown') {
+    doigtsVerrou.set(id, { x0: e.clientX, y0: e.clientY, clientX: e.clientX, clientY: e.clientY, w: Math.max(e.width || 0, e.height || 0) });
+    clearTimeout(minuteurDoigts);
+    if (doigtsVerrou.size === 2 && !passeDoigts) minuteurDoigts = setTimeout(activerPasseDoigts, MAINTIEN_DOIGTS);
+  } else if (e.type === 'pointermove') {
+    const d = doigtsVerrou.get(id); if (!d) return;
+    d.clientX = e.clientX; d.clientY = e.clientY;
+    if (!passeDoigts && Math.hypot(d.clientX - d.x0, d.clientY - d.y0) > BOUGE_MAX_DOIGTS) clearTimeout(minuteurDoigts);
+    if (passeDoigts && pinceVis && bougerPincementVis && passeDoigts.has(id)) bougerPincementVis([...passeDoigts].map(k => doigtsVerrou.get(k)).filter(Boolean));
+  } else if (e.type === 'pointerup' || e.type === 'pointercancel') {
+    doigtsVerrou.delete(id); clearTimeout(minuteurDoigts);
+    if (passeDoigts && passeDoigts.has(id)) { passeDoigts.delete(id); if (pinceVis && finirPincementVis) finirPincementVis(); if (!passeDoigts.size) passeDoigts = null; }
+  }
+}
+function activerPasseDoigts() {
+  if (!verrouStylet || doigtsVerrou.size !== 2 || passeDoigts) return;
+  const ds = [...doigtsVerrou.entries()];
+  if (ds.some(([, d]) => Math.hypot(d.clientX - d.x0, d.clientY - d.y0) > BOUGE_MAX_DOIGTS || d.w > TAILLE_PAUME * 1.5)) return;
+  passeDoigts = new Set(ds.map(([i]) => i));
+  if (vis && $('#visionneuse').classList.contains('ouvert')) { if (commencerPincementVis) commencerPincementVis(ds.map(([, d]) => d)); }
+  else { annulerGeste(); touches.clear(); for (const [i, d] of ds) touches.set(i, { x: d.clientX, y: d.clientY }); geste = { type: 'pincer', ...etatPincement() }; }
+  try { if (navigator.vibrate) navigator.vibrate(15); } catch (_) {}
+}
 function bloquerHorsStylet(e) {
   if (!verrouStylet || e.pointerType === 'pen') return;
+  if (e.pointerType === 'touch' && e.type.startsWith('pointer')) {
+    suivreDoigtsVerrou(e);
+    if (passeDoigts && (passeDoigts.has(e.pointerId) || e.type === 'pointerup' || e.type === 'pointercancel') && e.type !== 'pointerdown') return;   // les deux doigts du zoom passent
+  }
   if (!e.pointerType && e.type === 'click' && e.detail === 0) return;      // clavier
   if (e.target && e.target.closest && e.target.closest('#bVerrou, #visVerrou')) return;
   e.preventDefault(); e.stopImmediatePropagation();
