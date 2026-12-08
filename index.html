@@ -1021,6 +1021,12 @@ function etendueSelection() {
     t = t ? { x0: Math.min(t.x0, b.x0), y0: Math.min(t.y0, b.y0), x1: Math.max(t.x1, b.x1), y1: Math.max(t.y1, b.y1) } : { ...b }; }
   return t;
 }
+function dansSelection(p) {
+  if (selection.size < 2) return false;            // un seul élément : on le prend en le touchant, comme avant
+  const b = etendueSelection(); if (!b) return false;
+  const x = ecranX(b.x0) - 8, y = ecranY(b.y0) - 8, x1 = ecranX(b.x1) + 8, y1 = ecranY(b.y1) + 8;
+  return p.x >= x && p.x <= x1 && p.y >= y && p.y <= y1;
+}
 function surPoignee(p, large) {
   if (lectureSeule) return null;
   const b = etendueSelection(); if (!b) return null;
@@ -2099,6 +2105,11 @@ function demarrerOutil(outil, e, p) {
   } else if (outil === 'selection') {
     const pg = surPoignee(p, e.pointerType !== 'mouse');
     if (pg) { geste = { type: 'redim', id: e.pointerId, b: pg, ids: idsADeplacer(), k: 1, apercus: new Map() }; sceneSale = true; demanderRendu(); return; }
+    // Toucher n'importe où dans le cadre de la sélection (même entre deux éléments) = déplacer tout ce qui est sélectionné.
+    if (!e.shiftKey && dansSelection(p)) {
+      geste = { type: 'deplacer', id: e.pointerId, m0: m, s0: p, dx: 0, dy: 0, bouge: false, ids: idsADeplacer(), cible: null, maj: false };
+      deplacement = geste; demanderRendu(); return;
+    }
     const el = elementSous(m, 6 / cam.z);
     if (el) {
       if (e.shiftKey && selection.has(el.id)) { selection.delete(el.id); majBoutons(); demanderRendu(); return; }
@@ -2122,6 +2133,7 @@ canvas.addEventListener('pointermove', e => {
   if (!geste && e.pointerType === 'mouse' && ['selection', 'main', 'texte', 'vocal'].includes(etat.outil) && !espace) {
     const m = versMonde(p.x, p.y), d = elementSous(m, 0, x => x.type === 'document' || x.type === 'vocal' || x.type === 'lien');
     if (d && (d.type === 'lien' || dansZoneOuvrir(d, m) || dansZoneLecture(d, m) || (lecture && lecture.id === d.id) || etat.outil === 'vocal')) canvas.style.cursor = 'pointer'; else majCurseur();
+    if (etat.outil === 'selection' && dansSelection(p)) canvas.style.cursor = 'move';
     if (etat.outil === 'selection' && surPoignee(p, false)) canvas.style.cursor = 'nwse-resize';
   }
   if (!geste) return;
