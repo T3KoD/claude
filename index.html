@@ -121,6 +121,7 @@ html.sombre #etat.attente{background:#3d3200;border-color:#e67700;color:#ffe066}
 .visAttente{color:var(--doux);margin-top:40px}
 button.verrouille{background:#e03131!important;color:#fff!important;border-color:#c92a2a!important}
 html.verrou #scene{cursor:not-allowed}
+#choix button.prefere{outline:3px solid #74c0fc}
 #choix .toujours{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--texte2);padding:4px 2px}
 #choix .toujours input{width:20px;height:20px}
 #choix .aide{font-size:13px;color:var(--doux);line-height:1.45;margin:10px 0 0}
@@ -1056,6 +1057,7 @@ function dessinerDocument(c, el, sx0, sy0, sw, sh) {
 // Ouvre le PDF dans un nouvel onglet (lecteur PDF du navigateur).
 function ouvrirDocument(el, page) {
   if (!estDocPdf(el)) { ouvrirAilleurs(el); return; }
+  if (MODE_DRIVE && !page) { ouvrirAilleurs(el, true); return; }   // tablette : on demande comment l'ouvrir
   if (MODE_DRIVE || ECRAN_TACTILE) { ouvrirVisionneuse({ fichier: el.fichier, nom: el.nom, page: page || 1, pdf: true }); return; }
   const ent = cachePdf.get(el.fichier), frag = page ? '#page=' + page : '';
   if (ent && ent.blob) { window.open(URL.createObjectURL(new Blob([ent.blob], { type: 'application/pdf' })) + frag, '_blank'); return; }
@@ -2376,7 +2378,7 @@ function construireInterface() {
   construirePanneauSignets();
   construireEtape5();
   $('#visFermer').onclick = fermerVisionneuse;
-  $('#visModifier').onclick = () => { if (vis) ouvrirAilleurs({ fichier: vis.fichier, nom: $('#visTitre').textContent }); };
+  $('#visModifier').onclick = () => { if (vis) { const ref = { fichier: vis.fichier, nom: $('#visTitre').textContent }; ouvrirAilleurs(ref); } };
   if (!MODE_DRIVE) $('#visModifier').style.display = 'none';
   $('#visMoins').onclick = () => zoomVis(1 / 1.25); $('#visPlus').onclick = () => zoomVis(1.25); $('#visAjuster').onclick = () => zoomVis(0);
   $('#visCorps').addEventListener('scroll', () => majNumeroVis(), { passive: true });
@@ -3042,42 +3044,40 @@ const ANDROID_PROBABLE = EST_ANDROID || (/Linux/.test(navigator.userAgent) && !/
 // Retour : dans l'autre app, Partager → Second brain ; l'app propose de remplacer le fichier d'origine.
 const MODES_OUVERTURE = { partage: '📤 Choisir une app', telecharger: '⬇️ Ouvrir avec… (copie)', drive: '☁️ Google Drive' };
 function fichierPartageable(f) { try { return !!(navigator.canShare && navigator.canShare({ files: [f] })); } catch (_) { return false; } }
-async function ouvrirAilleurs(el) {
+async function ouvrirAilleurs(el, avecLire) {
   const nom = el.nom || el.fichier.replace(/^fichiers\//, '');
   if (!stockage || !stockage.drive) {
     message(`Pour modifier « ${nom} » : ouvre-le depuis ton dossier SecondBrain › fichiers (Explorateur Windows). Tes modifications seront reprises ici automatiquement.`, 9000);
     return;
   }
-  message(`Préparation de « ${nom} »…`, 0);
+  const d = $('#choix');
+  d.innerHTML = `<div class="carte"><h2>Ouvrir « ${echapper(nom)} »</h2><p class="aide">Préparation…</p></div>`;
+  d.style.display = 'flex';
   let blob = null;
   try { blob = await stockage.lireBlob(el.fichier); } catch (_) {}
-  message('', 1);
   const fichier = blob ? new File([blob], nom, { type: blob.type || typeMime(nom) }) : null;
   const partage = fichier && fichierPartageable(fichier);
-  let pref = null; try { pref = localStorage.getItem('sb_ouverture'); } catch (_) {}
-  const d = $('#choix');
+  let dernier = null; try { dernier = localStorage.getItem('sb_ouverture'); } catch (_) {}
+  const options = [];
+  if (avecLire) options.push(['lire', '👁 Lire ici', 'Dans la visionneuse de Second brain']);
+  if (partage) options.push(['partage', '📤 Choisir une app', 'La liste des apps d\'Android (tu peux épingler ta préférée en haut)']);
+  if (fichier) options.push(['telecharger', '⬇️ Ouvrir avec…', 'Copie sur la tablette ; Android te demande l\'app (« Toujours » pour ne plus choisir)' + (partage ? '' : '. Pour Word/Excel, c\'est la façon de choisir l\'app.')]);
+  options.push(['drive', '☁️ Ouvrir dans Google Drive', 'Modifie le fichier d\'origine sur place (Docs, Sheets, Slides, annotation PDF, ou ⋮ → Ouvrir avec)']);
+  options.sort((a, b) => (b[0] === dernier) - (a[0] === dernier));   // le dernier choix en premier
   d.innerHTML = `<div class="carte"><h2>Ouvrir « ${echapper(nom)} »</h2>
     <div class="boutons">
-      ${partage ? `<button data-m="partage">📤 Choisir une app<small>La liste des apps d'Android (tu peux épingler ta préférée en haut)</small></button>` : ''}
-      ${fichier ? `<button data-m="telecharger">⬇️ Ouvrir avec…<small>Copie sur la tablette ; Android te demande l'app (« Toujours » pour ne plus choisir)${partage ? '' : '. Pour Word/Excel, c\'est la façon de choisir l\'app.'}</small></button>` : ''}
-      <button data-m="drive">☁️ Ouvrir dans Google Drive<small>Modifie le fichier d'origine sur place (Docs, Sheets, Slides, annotation PDF, ou ⋮ → Ouvrir avec)</small></button>
-      <label class="toujours"><input type="checkbox" id="cToujours"> Toujours faire ce choix</label>
+      ${options.map(([m, t, aide]) => `<button data-m="${m}"${m === dernier ? ' class="prefere"' : ''}>${t}<small>${aide}</small></button>`).join('')}
       <button data-m="" class="second">Annuler</button>
     </div>
     <p class="aide">Quand tu as fini dans l'autre app : <b>Partager → Second brain</b>. L'app te propose alors de remplacer ce fichier par la version modifiée.</p></div>`;
-  d.style.display = 'flex';
-  const fin = () => { d.style.display = 'none'; };
   d.querySelectorAll('button').forEach(b => b.onclick = async () => {
-    const m = b.dataset.m; fin(); if (!m) return;
-    if ($('#cToujours') && $('#cToujours').checked) try { localStorage.setItem('sb_ouverture', m); } catch (_) {}
+    const m = b.dataset.m; d.style.display = 'none'; if (!m) return;
+    try { localStorage.setItem('sb_ouverture', m); } catch (_) {}
     await lancerOuverture(m, el, fichier);
   });
-  // Choix mémorisé : on le lance directement (le toucher précédent compte comme geste si le fichier était déjà là).
-  if (pref && (pref !== 'partage' || partage) && (pref === 'drive' || fichier)) {
-    try { await lancerOuverture(pref, el, fichier, true); fin(); } catch (_) { /* il faut un nouveau toucher : la fenêtre de choix reste */ }
-  }
 }
 async function lancerOuverture(m, el, fichier, direct) {
+  if (m === 'lire') { ouvrirVisionneuse({ fichier: el.fichier, nom: el.nom, page: 1, pdf: true }); return; }
   attenteRetourEditeur = true;
   if (m === 'partage') { try { await navigator.share({ files: [fichier], title: fichier.name }); } catch (err) { if (direct && err.name === 'NotAllowedError') throw err; } return; }
   if (m === 'telecharger') {
