@@ -473,7 +473,9 @@ function dessinerGrille(c) {
   }
 }
 
+let debutScene = 0;     // moment du dernier dessin de la scène : ce qui y a servi reste en mémoire
 function dessinerScene(c) {
+  debutScene = performance.now();
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.fillStyle = exportEnCours ? '#ffffff' : T.fond; c.fillRect(0, 0, c.canvas.width, c.canvas.height);
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -804,23 +806,27 @@ async function ouvrirPdf(fichier, blob) {
       const lib = await chargerPdfjs();
       if (!blob) blob = await stockage.lireBlob(fichier);
       if (!blob) throw new Error('fichier introuvable');
-      ent.blob = blob;
       ent.doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false }).promise;
-      ent.etat = 'ok';
+      ent.etat = 'ok'; ent.vu = performance.now();
     } catch (err) { ent.etat = 'erreur'; ent.msg = err.message; console.warn(err); }
     sceneSale = true; demanderRendu();
     return ent;
   })();
   return ent.promesse;
 }
+// Mémoire : une photo de 12 Mpx décodée prend ~48 Mo. On garde seulement une version de 1024 px (≈3 Mo) ;
+// la pleine résolution est décodée quand on zoome dessus, puis libérée quand on ne la regarde plus.
+const LARGEUR_MINI = 1024;
 async function chargerImage(fichier, blob) {
   if (cacheImages.has(fichier)) return cacheImages.get(fichier);
-  const ent = { etat: 'chargement' }; cacheImages.set(fichier, ent);
+  const ent = { etat: 'chargement', vu: performance.now() }; cacheImages.set(fichier, ent);
   try {
     if (!blob) blob = await stockage.lireBlob(fichier);
     if (!blob) throw new Error('fichier introuvable');
-    ent.bmp = await createImageBitmap(blob);
-    if (ent.bmp.width > 1024) ent.mini = await createImageBitmap(ent.bmp, { resizeWidth: 1024, resizeQuality: 'high' });
+    const plein = await createImageBitmap(blob);
+    ent.lw = plein.width; ent.lh = plein.height;
+    if (plein.width > LARGEUR_MINI) { ent.mini = await createImageBitmap(plein, { resizeWidth: LARGEUR_MINI, resizeQuality: 'high' }); plein.close(); }
+    else ent.mini = plein;                                  // déjà petite : une seule version
     ent.etat = 'ok';
   } catch (err) {
     ent.etat = 'erreur';
@@ -830,6 +836,43 @@ async function chargerImage(fichier, blob) {
   sceneSale = true; demanderRendu();
   return ent;
 }
+
+function chargerPleineImage(fichier, ent) {
+  if (ent.pleinEnCours) return;
+  ent.pleinEnCours = (async () => {
+    try { const b = await stockage.lireBlob(fichier); if (b) { ent.bmp = await createImageBitmap(b); ent.vuPlein = performance.now(); sceneSale = true; demanderRendu(); } }
+    catch (err) { console.warn('Image pleine résolution', err); }
+    ent.pleinEnCours = null;
+  })();
+}
+
+/* ---------- Ménage de la mémoire (toutes les 5 s, et quand l'appli passe en arrière-plan) ----------
+   - photos : la pleine résolution est libérée après 15 s sans être regardée de près ;
+   - formules : images agrandies libérées après 30 s sans être dessinées ; entrée oubliée après 5 min ;
+   - PDF : un document pdf.js qu'on n'utilise plus depuis 2 min est fermé (il sera rouvert au besoin) ;
+   - pages PDF hors écran : budget de 120 Mo (voir nettoyerCachePages). */
+function nettoyerMemoire(arrierePlan = false) {
+  const t = performance.now();
+  for (const ent of cacheImages.values()) if (ent.bmp && (arrierePlan || (t - (ent.vuPlein || 0) > 15000 && (ent.vuPlein || 0) < debutScene))) { ent.bmp.close(); ent.bmp = null; }
+  for (const [cle, ent] of cacheFormules) {
+    const age = t - (ent.vu || 0);
+    if (arrierePlan || (age > 30000 && (ent.vu || 0) < debutScene)) { for (const n of ent.niveaux.values()) liberer(n); ent.niveaux.clear(); if (ent.tuile) { liberer(ent.tuile.c); ent.tuile = null; } }
+    if (age > 300000 && ent.etat !== 'chargement') cacheFormules.delete(cle);
+  }
+  // Un PDF n'a besoin de rester ouvert que pour dessiner de nouvelles pages : les pages déjà dessinées restent affichées.
+  const utilises = new Set(); if (vis && vis.fichier) utilises.add(vis.fichier);
+  for (const [f, ent] of cachePdf) {
+    if (ent.etat !== 'ok' || utilises.has(f)) { if (ent.etat === 'ok') ent.vu = t; continue; }
+    if ((arrierePlan || t - (ent.vu || 0) > 120000) && ![...attenteRendu.values()].some(x => x.fichier === f) && !renduPdfActif) {
+      try { ent.doc.destroy(); } catch (_) {}
+      cachePdf.delete(f);
+    }
+  }
+  nettoyerCachePages(true);
+  if (arrierePlan) for (const [cle, p] of cachePages) { if (p.entier) liberer(p.entier.c); cachePages.delete(cle); }
+}
+setInterval(() => nettoyerMemoire(false), 5000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { nettoyerMemoire(true); sceneSale = true; } });
 
 // --- File de rendu des pages PDF (une à la fois, pages visibles d'abord) ---
 const attenteRendu = new Map();      // cle → tâche
@@ -860,21 +903,36 @@ async function traiterRendus() {
       }
       const cc = c.getContext('2d'); cc.fillStyle = '#fff'; cc.fillRect(0, 0, c.width, c.height);
       await page.render({ canvasContext: cc, viewport: vp }).promise;
+      try { page.cleanup(); } catch (_) {}
+      ent.vu = performance.now();
       const p = cachePages.get(t.cle) || {}; cachePages.set(t.cle, p);
+      if (t.type === 'entier' && p.entier) liberer(p.entier.c); else if (t.type !== 'entier' && p.tuile) liberer(p.tuile.c);
       if (t.type === 'entier') p.entier = { c, l: c.width }; else p.tuile = { c, r: t.r, ppn: t.ppn };
       sceneSale = true; demanderRendu();
     } catch (err) { console.warn('Rendu PDF', err); }
   }
   renduPdfActif = false;
 }
-// Libère la mémoire des pages qui ne sont plus à l'écran.
-function nettoyerCachePages() {
-  let n = 0;
+// Libère la mémoire des pages qui ne sont plus à l'écran : les tuiles tout de suite, et les pages entières
+// au-delà d'un budget (les moins récemment vues d'abord). Avant : jusqu'à 40 pages de 2048 px (≈ 800 Mo).
+const BUDGET_PAGES = 120e6;                       // octets pour les pages PDF hors écran
+const octetsCanvas = c => c ? c.width * c.height * 4 : 0;
+function liberer(c) { if (c && c.width !== undefined && !(c instanceof ImageBitmap)) { c.width = 0; c.height = 0; } else if (c && c.close) c.close(); }
+let dernierNettoyagePages = 0;
+function nettoyerCachePages(force) {
+  const t = performance.now();
+  for (const [cle, p] of cachePages) if (pagesVisibles.has(cle)) p.vu = t;
+  if (!force && t - dernierNettoyagePages < 1500) return;
+  dernierNettoyagePages = t;
+  const horsEcran = [];
   for (const [cle, p] of cachePages) {
     if (pagesVisibles.has(cle)) continue;
-    delete p.tuile;
-    if (p.entier && ++n > 40) delete p.entier;
+    if (p.tuile) { liberer(p.tuile.c); delete p.tuile; }
+    if (p.entier) horsEcran.push([cle, p]); else cachePages.delete(cle);
   }
+  horsEcran.sort((a, b) => (b[1].vu || 0) - (a[1].vu || 0));      // les plus récentes d'abord
+  let tot = 0;
+  for (const [cle, p] of horsEcran) { tot += octetsCanvas(p.entier.c); if (tot > BUDGET_PAGES) { liberer(p.entier.c); cachePages.delete(cle); } }
 }
 
 function placeholder(c, cx0, cy0, cx1, cy1, txt, erreur) {
@@ -908,7 +966,11 @@ function dessinerMedia(c, el, dx, dy) {
     const ent = cacheImages.get(el.fichier);
     if (!ent) { chargerImage(el.fichier); placeholder(c, cx0, cy0, cx1, cy1, 'Chargement…'); return; }
     if (ent.etat !== 'ok') { placeholder(c, cx0, cy0, cx1, cy1, ent.etat === 'erreur' ? '⚠ ' + el.fichier + ' : ' + ent.msg : 'Chargement…', ent.etat === 'erreur'); return; }
-    const img = ent.mini && sw * dpr < ent.mini.width * 1.2 ? ent.mini : ent.bmp;
+    let img = ent.mini;
+    if (ent.lw > ent.mini.width && sw * dpr > ent.mini.width * 1.2 && !exportEnCours || (exportEnCours && ent.lw > ent.mini.width && sw > ent.mini.width * 1.2)) {
+      ent.vuPlein = performance.now();
+      if (ent.bmp) img = ent.bmp; else chargerPleineImage(el.fichier, ent);
+    }
     dessinerPortion(c, img, REGION_ENTIERE, sx0, sy0, sw, sh, cx0, cy0, cx1, cy1);
     return;
   }
@@ -923,6 +985,10 @@ function dessinerMedia(c, el, dx, dy) {
   if (sw > 120 && sy0 > 14) { c.font = '12px ' + POLICE; c.textBaseline = 'alphabetic'; c.fillStyle = '#868e96'; c.fillText(`p. ${el.page}`, Math.max(sx0, 4), sy0 - 5); }
   const ent = cachePdf.get(el.fichier);
   if (!ent) ouvrirPdf(el.fichier);
+  if ((!ent || ent.etat !== 'ok') && !(ent && ent.etat === 'erreur')) {
+    const p0 = cachePages.get(cle);
+    if (p0 && p0.entier) { dessinerPortion(c, p0.entier.c, REGION_ENTIERE, sx0, sy0, sw, sh, cx0, cy0, cx1, cy1); dessinerAnnotsSurPage(c, el, sx0, sy0, sw, sh); return; }
+  }
   if (!ent || ent.etat !== 'ok') {
     placeholder(c, cx0, cy0, cx1, cy1, ent && ent.etat === 'erreur' ? '⚠ ' + el.fichier + ' : ' + ent.msg : `Chargement de la page ${el.page}…`, ent && ent.etat === 'erreur');
     return;
@@ -999,8 +1065,8 @@ async function importerFichiers(liste, sx, sy) {
         const ent = await chargerImage(chemin, f);
         let lw = 400, lh = 300;
         if (ent.etat === 'ok') {
-          const k = Math.min(1, (W * 0.6) / ent.bmp.width, (H * 0.6) / ent.bmp.height);
-          lw = ent.bmp.width * k; lh = ent.bmp.height * k;
+          const k = Math.min(1, (W * 0.6) / ent.lw, (H * 0.6) / ent.lh);
+          lw = ent.lw * k; lh = ent.lh * k;
         } else message(`⚠ « ${f.name} » copié, mais l'image n'a pas pu être lue (${ent.msg}).`, 6000);
         ajout.push({ id: nouvelId(), type: 'image', ordre: prochainOrdre++, x: pos.x, y: pos.y, largeur: lw / z, hauteur: lh / z, fichier: chemin, nom: f.name });
         pos = { x: pos.x + lw / z + ecart, y: pos.y };
@@ -1609,8 +1675,9 @@ function dessinerDocument(c, el, sx0, sy0, sw, sh) {
   c.save(); rectArrondi(c, sx0, sy0, sw, sh, r); c.clip();
   // Aperçu de la 1re page
   const mg = sw * 0.07, zx = sx0 + mg, zy = sy0 + mg, zw = sw - 2 * mg, zh = sh - bande - 1.5 * mg;
-  const pdf = estDocPdf(el), ent = pdf ? cachePdf.get(el.fichier) : null;
-  if (pdf && !ent) ouvrirPdf(el.fichier);
+  const pdf = estDocPdf(el), ent = pdf ? cachePdf.get(el.fichier) : null, pDoc = pdf ? cachePages.get(el.fichier + '#1') : null;
+  if (pdf) pagesVisibles.add(el.fichier + '#1');
+  if (pdf && !ent && !(pDoc && pDoc.entier)) ouvrirPdf(el.fichier);
   let apercu = false;
   if (!pdf) {
     const [lib, ic, coul] = infoFormat(el);
@@ -1623,11 +1690,11 @@ function dessinerDocument(c, el, sx0, sy0, sw, sh) {
     }
     apercu = true;
   }
-  if (pdf && ent && ent.etat === 'ok') {
-    const cle = el.fichier + '#1'; pagesVisibles.add(cle);
+  if (pdf && ((ent && ent.etat === 'ok') || (pDoc && pDoc.entier))) {
+    const cle = el.fichier + '#1';
     const p = cachePages.get(cle);
     const voulu = Math.min(1024, Math.max(128, Math.pow(2, Math.ceil(Math.log2(Math.max(zw * dpr, 1))))));
-    if (!p || !p.entier || p.entier.l < voulu * 0.7) demanderRenduPage(cle, { cle, type: 'entier', fichier: el.fichier, page: 1, largeur: voulu });
+    if (!p || !p.entier || p.entier.l < voulu * 0.7) { if (ent && ent.etat === 'ok') demanderRenduPage(cle, { cle, type: 'entier', fichier: el.fichier, page: 1, largeur: voulu }); else if (!ent) ouvrirPdf(el.fichier); }
     if (p && p.entier) {
       const img = p.entier.c, k = Math.min(zw / img.width, zh / img.height);
       const w = img.width * k, h = img.height * k, x = zx + (zw - w) / 2;
@@ -2118,7 +2185,7 @@ function niveauFormule(ent, n) {
     niv = document.createElement('canvas'); niv.width = n; niv.height = Math.max(1, Math.round(n * ent.h / ent.w));
     niv.getContext('2d').drawImage(ent.img, 0, 0, niv.width, niv.height);
     ent.niveaux.set(n, niv);
-    if (ent.niveaux.size > 3) ent.niveaux.delete(ent.niveaux.keys().next().value);
+    if (ent.niveaux.size > 2) { const k = ent.niveaux.keys().next().value; liberer(ent.niveaux.get(k)); ent.niveaux.delete(k); }
   }
   return niv;
 }
@@ -2131,12 +2198,14 @@ async function tuileFormule(ent, r, ppn) {
   const img = await imageSvg(svg);
   const c = document.createElement('canvas'); c.width = pw; c.height = ph;
   c.getContext('2d').drawImage(img, 0, 0, pw, ph);
+  if (ent.tuile) liberer(ent.tuile.c);
   ent.tuile = { c, r, ppn }; ent.tuileDemandee = null;
   sceneSale = true; demanderRendu();
 }
 function dessinerFormule(c, el, sx0, sy0, sw, sh) {
   if (sw < 3 && sh < 3) { c.fillStyle = encre(el.couleur); c.globalAlpha = 0.3; c.fillRect(sx0, sy0, Math.max(sw, 0.5), Math.max(sh, 0.5)); c.globalAlpha = 1; return; }
   const ent = formuleEnCache(el.latex, encre(el.couleur));
+  ent.vu = performance.now();
   if (ent.etat !== 'ok') {
     c.save(); c.beginPath(); c.rect(sx0, sy0, sw, sh); c.clip();
     const t = Math.max(6, Math.min(sh * 0.45, el.taille * cam.z * 0.7));
@@ -3118,7 +3187,7 @@ function construireInterface() {
   boutons.couleur = bouton(gC, { titre: 'Couleur — toucher pour choisir (s\'applique aussi à la sélection)', action: () => ouvrirPalette(boutons.couleur, {
     actuelle: etat.couleur, presets: COULEURS, cle: 'tableau', choisir: choisirCouleur }), cls: 'couleur choixCouleur' });
 
-  const gT = groupe(haut, 'Texte'); gT.classList.add('edition');
+  const gT = groupe(haut, 'Texte'); gT.classList.add('edition'); boutons.gTexte = gT;
   const tailleIc = { petit: 13, moyen: 17, grand: 21, titre: 25 };
   for (const nom of Object.keys(TAILLES_TEXTE))
     boutons['x_' + nom] = bouton(gT, { ic: `<span style="font-size:${tailleIc[nom]}px;font-weight:${nom === 'titre' ? 700 : 500}">A</span>`, lb: NOMS_TAILLES[nom],
@@ -3193,6 +3262,10 @@ function majBoutons() {
     }
   }
   boutons.couleur.style.background = encre(etat.couleur);
+  // Épaisseur : seulement avec le crayon (ou la gomme) ; taille du texte : seulement quand on écrit, ou qu'un texte/une formule est sélectionné.
+  boutons.gTaille.style.display = etat.outil === 'crayon' || etat.outil === 'gomme' ? '' : 'none';
+  const texteSel = [...selection].some(id => { const el = parId.get(id); return el && (el.type === 'texte' || el.type === 'formule'); });
+  boutons.gTexte.style.display = etat.outil === 'texte' || etat.outil === 'formule' || edition || texteSel ? '' : 'none';
   for (const nom of Object.keys(TAILLES_TEXTE)) boutons['x_' + nom].classList.toggle('actif', etat.tailleTexte === nom);
   boutons.annuler.disabled = !pileAnnuler.length;
   boutons.retablir.disabled = !pileRetablir.length;
@@ -3756,6 +3829,11 @@ function ouvrirVisionneuse({ fichier, nom, page = 1, pdf = false }) {
         for (const en of entrees) if (en.isIntersecting) rendrePageVis(v, +en.target.dataset.page);
       }, { root: corps, rootMargin: '600px 0px' });
       v.boites.forEach(b => v.observateur.observe(b));
+      // Mémoire : une page dessinée à 3000 px prend ~45 Mo ; on libère celles qui sont loin de l'écran.
+      v.observateurLoin = new IntersectionObserver(entrees => {
+        for (const en of entrees) if (!en.isIntersecting) libererPageVis(v, +en.target.dataset.page);
+      }, { root: corps, rootMargin: '1500px 0px' });
+      v.boites.forEach(b => v.observateurLoin.observe(b));
       if (page > 1) v.boites[page - 1].scrollIntoView();
       majNumeroVis();
     } catch (err) {
@@ -3775,19 +3853,47 @@ function appliquerZoomVis() {
   // Les pages déjà dessinées à une autre taille seront redessinées quand on les revoit.
   for (const [i, r] of vis.rendus) if (Math.abs(r.l - l) > 2) { vis.rendus.delete(i); const b = vis.boites[i - 1]; const c = b.querySelector('canvas:not(.visAnnot)'); if (c) c.style.opacity = 0.6; if (estVisibleVis(b)) rendrePageVis(vis, i); }
 }
+function libererPageVis(v, i) {
+  if (v !== vis || !v.boites || !v.rendus.has(i)) return;
+  if (gesteVis && gesteVis.page === i) return;
+  if (texteVis && texteVis.page === i) return;
+  v.rendus.delete(i);
+  for (const c of v.boites[i - 1].querySelectorAll('canvas')) { liberer(c); c.remove(); }
+}
 function estVisibleVis(b) { const c = $('#visCorps').getBoundingClientRect(), r = b.getBoundingClientRect(); return r.bottom > c.top - 600 && r.top < c.bottom + 600; }
-async function rendrePageVis(v, i) {
+// Une seule page rendue à la fois (sinon, en défilant vite, des dizaines de rendus de 30-45 Mo partaient en même
+// temps et l'appli pouvait planter) ; les pages qui ne sont plus près de l'écran quand leur tour arrive sont sautées.
+const fileVis = []; let fileVisActive = false;
+function rendrePageVis(v, i) {
+  if (v !== vis || v.rendus.has(i) || fileVis.some(x => x.v === v && x.i === i)) return;
+  fileVis.push({ v, i }); if (!fileVisActive) traiterFileVis();
+}
+async function traiterFileVis() {
+  fileVisActive = true;
+  while (fileVis.length) {
+    // la page la plus proche du centre de l'écran d'abord
+    const corps = $('#visCorps').getBoundingClientRect(), mil = (corps.top + corps.bottom) / 2;
+    let k = 0, best = Infinity;
+    fileVis.forEach((x, j) => { if (x.v !== vis) return; const r = x.v.boites[x.i - 1].getBoundingClientRect(), d = Math.abs((r.top + r.bottom) / 2 - mil); if (d < best) { best = d; k = j; } });
+    const { v, i } = fileVis.splice(k, 1)[0];
+    if (v !== vis || v.rendus.has(i) || !estVisibleVis(v.boites[i - 1])) continue;
+    await rendrePageVisMaintenant(v, i);
+  }
+  fileVisActive = false;
+}
+async function rendrePageVisMaintenant(v, i) {
   if (v !== vis || v.rendus.has(i)) return;
   const l = largeurPageVis(), r = { l }; v.rendus.set(i, r);
   try {
     const page = await v.doc.getPage(i);
-    const echelle = Math.min(l * dpr, 3000) / page.getViewport({ scale: 1 }).width;
+    const echelle = Math.min(l * dpr, 2560) / page.getViewport({ scale: 1 }).width;
     const vp = page.getViewport({ scale: echelle });
     const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
     await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
-    if (v !== vis || v.rendus.get(i) !== r) return;
+    try { page.cleanup(); } catch (_) {}
+    if (v !== vis || v.rendus.get(i) !== r) { liberer(c); return; }
     const b = v.boites[i - 1], ancien = b.querySelector('canvas:not(.visAnnot)');
-    if (ancien) ancien.replaceWith(c); else b.insertBefore(c, b.firstChild);
+    if (ancien) { ancien.replaceWith(c); liberer(ancien); } else b.insertBefore(c, b.firstChild);
     peindrePageVis(i);
   } catch (err) { console.warn('Page', i, err); v.rendus.delete(i); }
 }
@@ -3810,6 +3916,8 @@ function fermerVisionneuse() {
   if (!vis) return;
   terminerTexteVis();
   if (vis.observateur) vis.observateur.disconnect();
+  if (vis.observateurLoin) vis.observateurLoin.disconnect();
+  if (vis.boites) for (const b of vis.boites) for (const c of b.querySelectorAll('canvas')) liberer(c);
   if (vis.img) URL.revokeObjectURL(vis.img.src);
   vis = null;
   $('#visionneuse').classList.remove('ouvert');
@@ -3964,6 +4072,12 @@ function coucheVis(i) {
 }
 function peindrePageVis(i) {
   if (!vis || !vis.boites || !(i >= 1 && i <= vis.n)) return;
+  // Pas de calque (≈ autant de mémoire que la page elle-même) tant que la page n'a rien d'écrit dessus.
+  if (!annotsDePage(vis.fichier, i).length && !(gesteVis && gesteVis.page === i)) {
+    const vieux = vis.boites[i - 1].querySelector('canvas.visAnnot'); if (vieux) { liberer(vieux); vieux.remove(); }
+    if (vis.poignees) vis.poignees[i] = null;
+    return;
+  }
   const c = coucheVis(i), cx = c.getContext('2d'), L = vis.boites[i - 1].clientWidth;
   cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, c.width, c.height);
   const g = gesteVis && gesteVis.page === i ? gesteVis : null;
