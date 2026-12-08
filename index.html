@@ -1538,12 +1538,14 @@ function pastille(c, x, y, txt, couleur) {
   c.textBaseline = 'alphabetic';
   return { x, y, w, h };
 }
+// Les pastilles de liens n'apparaissent que si l'élément est assez grand à l'écran (on a zoomé dessus).
+const MIN_PASTILLE_LIEN = { l: 360, h: 260 };
 function dessinerLiaisons(c) {
   badgesAffiches = [];
   const pile = new Map();
   const place = (b, txt, couleur, action, titre) => {
     const x0 = ecranX(b.x0), y0 = ecranY(b.y0), x1 = ecranX(b.x1), y1 = ecranY(b.y1);
-    if (x1 - x0 < 10 && y1 - y0 < 10) return;                     // trop petit à l'écran
+    if (x1 - x0 < MIN_PASTILLE_LIEN.l && y1 - y0 < MIN_PASTILLE_LIEN.h) return;   // dézoomé : la pastille cacherait le contenu
     const cle = Math.round(x1 / 4) + ',' + Math.round(y0 / 4), n = pile.get(cle) || 0; pile.set(cle, n + 1);
     const x = x1 + 8, y = y0 + n * 26;
     if (x > W || y > H || x < -200 || y < -30) return;
