@@ -91,7 +91,9 @@ button.couleur.actif{box-shadow:0 0 0 3px var(--actifBord)}
 #listeSignets .ligneS.sectionS{background:var(--survol);border:1px solid transparent}
 #listeSignets .sectionS button.aller{font-weight:700}
 #listeSignets .sectionS button.plier{min-width:24px;width:24px;font-size:11px;color:var(--doux)}
-#listeSignets .sectionS .pastille{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:0}
+#listeSignets .sectionS button.couleurS{min-width:28px;width:28px}
+#listeSignets .sectionS .pastille{display:inline-block;width:16px;height:16px;border-radius:5px;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
+html.lecture #listeSignets .sectionS button.couleurS{pointer-events:none}
 #listeSignets .sectionS .nb{font-weight:400;font-size:12px;color:var(--doux);margin-left:6px}
 /* Interface repliée : seul le bouton ☰ reste */
 #barreHaut .replier button{min-width:44px}
@@ -135,7 +137,7 @@ html.uiReplie #barreHaut .replier button .lb{display:inline;font-size:10px}
 #fenFormule .boutons{display:flex;gap:10px;justify-content:flex-end}
 #fenFormule .boutons button{height:46px;flex-direction:row;font-size:15px;background:#1971c2;color:#fff;padding:0 18px;font-weight:600}
 #fenFormule .boutons button.second{background:var(--second);color:var(--texte);font-weight:400}
-html.lecture .edition,html.lecture #bAjouterSignet,html.lecture #listeSignets .ligneS button:not(.aller):not(.plier),html.lecture #panneauSignets .ajouts{display:none!important}
+html.lecture .edition,html.lecture #bAjouterSignet,html.lecture #listeSignets .ligneS button:not(.aller):not(.plier):not(.couleurS),html.lecture #panneauSignets .ajouts{display:none!important}
 #etat.attente{background:#fff3bf;border-color:#fab005;color:#5c3c00;cursor:pointer}
 html.sombre #etat.attente{background:#3d3200;border-color:#e67700;color:#ffe066}
 @media (max-width:600px){#carte,.boutonCarte,#nomDossier{display:none!important}#panneauSignets,#panneauRecherche{left:8px;width:auto}.groupe .etiq{display:none}button{min-width:42px;height:44px;padding:2px 4px}button .lb{display:none}#zoomTexte .lb{display:inline}#zoomTexte{min-width:64px}#etat{font-size:12px;padding:6px 9px}#accueil .carte{margin:12px;padding:24px 22px}}
@@ -1225,6 +1227,16 @@ window.addEventListener('keydown', e => { if (paletteOuverte && e.key === 'Escap
    lisible quand on dézoome (étiquette au centre) et reste en haut de l'écran quand on est dedans. On les prend
    par le bord ou la bande du titre ; déplacer une section déplace ce qu'elle contient. */
 function couleurSection() { return etat.couleur === '#1e1e1e' ? '#1971c2' : etat.couleur; }
+// Changer la couleur d'une ou plusieurs sections (palette : panneau Sections, ou 🎨 dans la barre de sélection)
+function colorerSections(ids, c) {
+  const els = ids.map(id => parId.get(id)).filter(el => el && el.type === 'section' && el.couleur !== c);
+  if (!els.length || lectureSeule) return;
+  executer({ retirer: els, ajouter: els.map(el => { const k = copie(el); k.couleur = c; calculerBoite(k); return k; }) });
+}
+function choisirCouleurSections(ancre, ids) {
+  const premier = parId.get(ids[0]); if (!premier) return;
+  ouvrirPalette(ancre, { actuelle: premier.couleur, presets: COULEURS, cle: 'tableau', choisir: c => colorerSections(ids, c) });
+}
 function rgba(hex, a) { const h = hex.replace('#', ''), n = parseInt(h.length === 3 ? h.replace(/./g, x => x + x) : h, 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; }
 function toucheSection(el, m, tol) {
   const b = el._b, sw = (b.x1 - b.x0) * cam.z, bord = tol + 10 / cam.z;
@@ -1574,6 +1586,7 @@ function construireBarreSel() {
     if (r.length) { executer({ retirer: r, ajouter: [] }); message(`${r.length} lien${r.length > 1 ? 's' : ''} supprimé${r.length > 1 ? 's' : ''}. Ctrl+Z pour annuler.`); }
   } });
   boutons.selRenommer = bouton(bs, { ic: '✏️', lb: 'Renommer', titre: 'Renommer la section', action: () => { const el = elementsSelectionnes()[0]; if (el && el.type === 'section') renommerSection(el); } });
+  boutons.selCouleur = bouton(bs, { ic: '🎨', lb: 'Couleur', titre: 'Changer la couleur de la section', action: () => choisirCouleurSections(boutons.selCouleur, [...selection]) });
   bouton(bs, { ic: '⬇', lb: 'Exporter', titre: 'Exporter cette zone en image ou en PDF', action: exporterZone });
   bouton(bs, { ic: '🗑️', lb: 'Supprimer', titre: 'Supprimer (Suppr)', action: supprimerSelection });
   $('#bRetour').onclick = revenir;
@@ -1584,6 +1597,7 @@ function majBarreSel() {
   if (!b) { if (barreSelEtat) { bs.style.display = 'none'; barreSelEtat = ''; } return; }
   const ids = new Set(selection), aLiens = [...liaisonsM.values()].some(L => L.de.some(i => ids.has(i)) || L.vers.some(i => ids.has(i)));
   if (boutons.selLiens) boutons.selLiens.style.display = aLiens ? '' : 'none';
+  if (boutons.selCouleur) boutons.selCouleur.style.display = [...selection].every(id => { const el = parId.get(id); return el && el.type === 'section'; }) ? '' : 'none';
   if (boutons.selRenommer) { const seul = selection.size === 1 && parId.get([...selection][0]); boutons.selRenommer.style.display = seul && seul.type === 'section' ? '' : 'none'; }
   bs.style.display = 'flex';
   const w = bs.offsetWidth, h = bs.offsetHeight, haut = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--basBarre')) || 60;
@@ -2131,7 +2145,8 @@ function majSignets() {
     const c = encre(s.couleur && !NOIRS.has(s.couleur) ? s.couleur : '#1971c2'), nb = sous.length;
     html.push(`<div class="ligneS sectionS" data-id="${s.id}" data-k="sec" data-prof="${prof}" style="margin-left:${prof * 16}px">
         <button data-a="plier" class="plier" title="${vide ? '' : ouvert ? 'Replier' : 'Déplier'}" ${vide ? 'disabled' : ''}>${vide ? '' : ouvert ? '▼' : '▶'}</button>
-        <button class="aller" data-a="section" title="Aller à cette section"><span class="pastille" style="background:${c}"></span>${echapper(s.nom || 'Section')}${nb ? `<span class="nb">${nb}</span>` : ''}</button>
+        <button data-a="couleur" class="couleurS" title="Changer la couleur de la section"><span class="pastille" style="background:${c}"></span></button>
+        <button class="aller" data-a="section" title="Aller à cette section">${echapper(s.nom || 'Section')}${nb ? `<span class="nb">${nb}</span>` : ''}</button>
         <button data-a="renSection" title="Renommer la section">✏️</button></div>`);
     if (ouvert) for (const t of sous) ligneSection(t, prof + 1);
   };
@@ -2164,6 +2179,7 @@ function construirePanneauSignets() {
     const id = ligne.dataset.id;
     if (b.dataset.a === 'plier') basculerSection(id, +ligne.dataset.prof);
     else if (b.dataset.a === 'section') allerVersSection(id);
+    else if (b.dataset.a === 'couleur') choisirCouleurSections(b, [id]);
     else if (b.dataset.a === 'renSection') { const sec = parId.get(id); if (sec) renommerSection(sec); }
     else if (b.classList.contains('aller')) allerVersSignet(id);
     else if (b.dataset.a === 'renommer') renommerSignet(id);
