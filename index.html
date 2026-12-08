@@ -170,7 +170,6 @@ html.sombre #visExporter{color:#74c0fc;border-color:#4dabf7!important}
 .visZoom{display:flex;align-items:center;gap:2px}
 #visZoom{min-width:52px;text-align:center;font-size:13px;color:var(--doux)}
 #visCorps{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px;display:flex;flex-direction:column;align-items:center;gap:12px}
-#visCorps.grille{flex-direction:row;flex-wrap:wrap;justify-content:center;align-content:flex-start;align-items:flex-start}
 #visCorps img{max-width:none;display:block;margin:auto;border-radius:4px}
 .visPage{position:relative;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.25);flex:none;max-width:none}
 .visPage canvas{display:block;width:100%;height:100%}
@@ -4146,7 +4145,7 @@ function ouvrirVisionneuse({ fichier, nom, page = 1, pdf = false }) {
     }
   })();
 }
-// Dézoom jusqu'à 15 % ; sous 50 %, les pages se placent côte à côte (vue d'ensemble du document).
+// Dézoom jusqu'à 15 % (les pages restent l'une sous l'autre : on fait défiler).
 const ZOOM_MIN_VIS = 0.15;
 function largeurPageVis() { return Math.max(70, ($('#visCorps').clientWidth - 24) * vis.zoom); }
 function appliquerZoomVis() {
@@ -4155,11 +4154,12 @@ function appliquerZoomVis() {
   if (vis.img) { vis.img.style.width = (vis.zoom * 100) + '%'; return; }
   if (!vis.boites) return;
   const l = largeurPageVis();
-  $('#visCorps').classList.toggle('grille', vis.zoom < 0.5);
   for (const b of vis.boites) { b.style.width = l + 'px'; b.style.height = l * vis.ratio + 'px'; }
   peindreTousVis();
   // Les pages déjà dessinées à une autre taille seront redessinées quand on les revoit.
-  for (const [i, r] of vis.rendus) if (Math.abs(r.l - l) > 2) { vis.rendus.delete(i); const b = vis.boites[i - 1]; const c = b.querySelector('canvas:not(.visAnnot)'); if (c) c.style.opacity = 0.6; if (estVisibleVis(b)) rendrePageVis(vis, i); }
+  // (l'ancienne image reste affichée, étirée, à pleine opacité, jusqu'à ce que la nouvelle soit prête)
+  for (const [i, r] of [...vis.rendus]) if (Math.abs(r.l - l) > 2) { vis.rendus.delete(i); if (estVisibleVis(vis.boites[i - 1])) rendrePageVis(vis, i); }
+  rendrePagesVisibles();
 }
 function libererPageVis(v, i) {
   if (v !== vis || !v.boites || !v.rendus.has(i)) return;
@@ -4257,8 +4257,16 @@ async function allerDestVis(v, dest) {
     majNumeroVis();
   } catch (err) { console.warn('Lien interne', err); message('Ce lien du document n\'a pas pu être suivi.'); }
 }
+// Pages près de l'écran qui n'ont pas encore leur image à la bonne taille (après un zoom, l'IntersectionObserver
+// ne se redéclenche pas pour une page déjà visible) : on les met en file.
+function rendrePagesVisibles() {
+  if (!vis || !vis.boites) return;
+  const l = largeurPageVis();
+  vis.boites.forEach((b, j) => { const r = vis.rendus.get(j + 1); if ((!r || Math.abs(r.l - l) > 2) && estVisibleVis(b)) { if (r) vis.rendus.delete(j + 1); rendrePageVis(vis, j + 1); } });
+}
 function majNumeroVis() {
   if (!vis || !vis.boites) return;
+  rendrePagesVisibles();
   const c = $('#visCorps').getBoundingClientRect(), milieu = c.top + c.height / 3;
   let n = 1;
   for (const b of vis.boites) { const r = b.getBoundingClientRect(); if (r.top <= milieu) n = +b.dataset.page; else break; }
