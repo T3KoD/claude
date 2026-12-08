@@ -103,6 +103,23 @@ html.lecture .edition,html.lecture #bAjouterSignet,html.lecture #listeSignets .s
 #etat.attente{background:#fff3bf;border-color:#fab005;color:#5c3c00;cursor:pointer}
 html.sombre #etat.attente{background:#3d3200;border-color:#e67700;color:#ffe066}
 @media (max-width:600px){#carte,.boutonCarte,#nomDossier{display:none!important}#panneauSignets,#panneauRecherche{left:8px;width:auto}.groupe .etiq{display:none}button{min-width:42px;height:44px;padding:2px 4px}button .lb{display:none}#zoomTexte .lb{display:inline}#zoomTexte{min-width:64px}#barreBasD{left:8px;justify-content:center}#barreBasG{bottom:auto;top:8px;right:8px;left:auto}#etat{font-size:12px;padding:6px 9px}#accueil .carte{margin:12px;padding:24px 22px}}
+#visionneuse{position:fixed;inset:0;z-index:45;background:var(--accueil);display:none;flex-direction:column}
+#visionneuse.ouvert{display:flex}
+.visBarre{display:flex;align-items:center;gap:10px;padding:6px 10px;background:var(--barre);border-bottom:1px solid var(--bord);color:var(--texte)}
+.visBarre button{min-width:44px;height:44px;flex-direction:row;font-size:20px}
+#visTitre{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#visPage{font-size:14px;color:var(--doux);white-space:nowrap}
+.visZoom{display:flex;align-items:center;gap:2px}
+#visZoom{min-width:52px;text-align:center;font-size:13px;color:var(--doux)}
+#visCorps{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px;display:flex;flex-direction:column;align-items:center;gap:12px}
+#visCorps img{max-width:none;display:block;margin:auto;border-radius:4px}
+.visPage{position:relative;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.25);flex:none;max-width:none}
+.visPage canvas{display:block;width:100%;height:100%}
+.visNum{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#ced4da;font-size:28px}
+.visPage canvas+.visNum{display:none}
+.visAttente{color:var(--doux);margin-top:40px}
+button.verrouille{background:#e03131!important;color:#fff!important;border-color:#c92a2a!important}
+html.verrou #scene{cursor:not-allowed}
 #choix{position:fixed;inset:0;z-index:40;background:var(--voile);display:none;align-items:center;justify-content:center}
 #choix .carte{background:var(--surface);border-radius:16px;padding:24px 28px;max-width:520px;box-shadow:0 8px 30px rgba(0,0,0,.2)}
 #choix h2{margin:0 0 16px;font-size:20px;word-break:break-word}
@@ -149,6 +166,11 @@ html.sombre #etat.attente{background:#3d3200;border-color:#e67700;color:#ffe066}
   <p class="aide">Entrée = placer la formule · Maj+Entrée = nouvelle ligne dans le code · Échap = annuler · Plusieurs lignes alignées : <code>\begin{aligned} … &amp;= … \\ … \end{aligned}</code></p>
   <div class="boutons"><button type="button" id="bAnnulerFormule" class="second">Annuler</button><button type="button" id="bValiderFormule">✓ Placer la formule</button></div>
 </div></div>
+<div id="visionneuse"><div class="visBarre">
+  <button type="button" id="visFermer" title="Fermer (Échap)">✕</button>
+  <span id="visTitre"></span><span id="visPage"></span>
+  <span class="visZoom"><button type="button" id="visMoins" title="Plus petit">−</button><span id="visZoom">100 %</span><button type="button" id="visPlus" title="Plus grand">+</button><button type="button" id="visAjuster" title="Largeur de l'écran">↔</button></span>
+</div><div id="visCorps"></div></div>
 <div id="accueil"><div class="carte" id="carteAccueil"></div></div>
 
 <script>
@@ -953,6 +975,7 @@ function dessinerDocument(c, el, sx0, sy0, sw, sh) {
 }
 // Ouvre le PDF dans un nouvel onglet (lecteur PDF du navigateur).
 function ouvrirDocument(el, page) {
+  if (MODE_DRIVE || ECRAN_TACTILE) { ouvrirVisionneuse({ fichier: el.fichier, nom: el.nom, page: page || 1, pdf: true }); return; }
   const ent = cachePdf.get(el.fichier), frag = page ? '#page=' + page : '';
   if (ent && ent.blob) { window.open(URL.createObjectURL(new Blob([ent.blob], { type: 'application/pdf' })) + frag, '_blank'); return; }
   const w = window.open('', '_blank');   // ouvert tout de suite, sinon le navigateur bloque la fenêtre
@@ -1839,6 +1862,11 @@ function formatZoom(z) {
 let geste = null;
 const touches = new Map();
 let styletVu = false, espace = false;
+// Tablette : par défaut seul le stylet dessine (1 doigt = déplacer, 2 doigts = zoom), sauf si « Doigts » est activé.
+let dessinDoigts = (() => { try { return localStorage.getItem('sb_doigts') === '1'; } catch (_) { return false; } })();
+// Verrou « stylet seul » : toute autre entrée (doigts, paume, souris) est ignorée partout, sauf sur le bouton du verrou.
+let verrouStylet = false;
+const ECRAN_TACTILE = navigator.maxTouchPoints > 0;
 // Rejet de la paume : dès qu'un stylet a été vu, le stylet a toujours priorité sur les doigts.
 let styletPose = false, dernierStylet = 0;
 const DELAI_PAUME = 500;       // ms : doigts ignorés juste avant/après le stylet (survol, levée)
@@ -1865,7 +1893,7 @@ canvas.addEventListener('pointerdown', e => {
     if (touches.size === 2) { annulerGeste(); geste = { type: 'pincer', ...etatPincement() }; return; }
     if (touches.size > 2 || geste) return;
     try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
-    if (styletVu || etat.outil === 'main') { geste = { type: 'pan', id: e.pointerId, last: p }; majCurseur(); return; }
+    if (styletVu || !dessinDoigts || etat.outil === 'main') { geste = { type: 'pan', id: e.pointerId, last: p, debut: p, t0: performance.now(), tactile: e.pointerType === 'touch' }; majCurseur(); return; }
   } else {
     if (geste) return;
     try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
@@ -1877,11 +1905,22 @@ canvas.addEventListener('pointerdown', e => {
     if (d && d.type === 'vocal' && (dansZoneLecture(d, m) || etat.outil === 'vocal')) { basculerLecture(d); return; }
     if (d && d.type === 'vocal' && chercherDansVocal(d, m)) return;
   }
-  if (e.button === 1 || e.button === 2 || espace || etat.outil === 'main') { geste = { type: 'pan', id: e.pointerId, last: p }; majCurseur(); return; }
+  if (e.button === 1 || e.button === 2 || espace || etat.outil === 'main') { geste = { type: 'pan', id: e.pointerId, last: p, debut: p, t0: performance.now(), tactile: e.pointerType === 'touch' }; majCurseur(); return; }
   const gommeStylet = e.pointerType === 'pen' && (e.button === 5 || (e.buttons & 32));
   demarrerOutil(gommeStylet ? 'gomme' : etat.outil, e, p);
 });
 
+// Un toucher bref (sans glisser) ouvre ce qui est dessous : document, vocal, bouton-signet, page de PDF, photo.
+function toucherElement(p, tactile) {
+  const m = versMonde(p.x, p.y);
+  const d = elementSous(m, (tactile ? 8 : 2) / cam.z, x => ['document', 'vocal', 'lien', 'pdf', 'image'].includes(x.type));
+  if (!d) return;
+  if (d.type === 'lien') allerVersSignet(d.signet);
+  else if (d.type === 'document') ouvrirDocument(d);
+  else if (d.type === 'vocal') { if (!chercherDansVocal(d, m)) basculerLecture(d); }
+  else if (tactile && d.type === 'pdf') ouvrirVisionneuse({ fichier: d.fichier, nom: d.nom, page: d.page, pdf: true });
+  else if (tactile && d.type === 'image') ouvrirVisionneuse({ fichier: d.fichier, nom: d.nom });
+}
 function demarrerOutil(outil, e, p) {
   const m = versMonde(p.x, p.y);
   if (outil === 'crayon') {
@@ -2010,7 +2049,11 @@ function finPointeur(e) {
     }
   } else if (g.type === 'redim') {
     if (g.apercu !== g.el) executer({ retirer: [g.el], ajouter: [g.apercu] }); else { sceneSale = true; }
-  } else if (g.type === 'pan') { majCurseur(); }
+  } else if (g.type === 'pan') {
+    majCurseur();
+    const q = pos(e);
+    if (e.type === 'pointerup' && g.debut && Math.hypot(q.x - g.debut.x, q.y - g.debut.y) < 10 && performance.now() - g.t0 < 500) toucherElement(g.debut, g.tactile);
+  }
   demanderRendu();
 }
 canvas.addEventListener('pointerup', finPointeur);
@@ -2164,6 +2207,8 @@ window.addEventListener('keydown', e => {
   if (ctrl && k === 'a') { e.preventDefault(); choisirOutil('selection'); selection = new Set(elements.map(el => el.id)); majBoutons(); demanderRendu(); return; }
   if (ctrl && k === 's') { e.preventDefault(); sale = true; sauvegarderMaintenant(); return; }
   if (ctrl && k === 'f') { e.preventDefault(); ouvrirRecherche(true); return; }
+  if (vis && e.key === 'Escape') { fermerVisionneuse(); return; }
+  if (vis) return;
   if (ctrl || e.altKey) return;
   if (lectureSeule && !['0', 'f', '+', '=', '-', 'd', 'n', '/', 'l', 'escape', 'h'].includes(k)) return;
   const actions = {
@@ -2206,6 +2251,12 @@ function construireInterface() {
     ['vocal', '🎤', 'Vocal', 'M', 'Cliquer sur le tableau pour enregistrer un vocal à cet endroit ; cliquer de nouveau (ou Entrée) pour arrêter. Cliquer sur ▶ pour écouter.'],
     ['formule', '∑', 'Formule', 'X', 'Cliquer pour écrire une formule mathématique (LaTeX) à cet endroit. Cliquer sur une formule (ou double-clic avec Sélection) pour la modifier.']
   ]) boutons['o_' + o] = bouton(gO, { ic, lb, titre: `${lb} (${raccourci}) — ${aide}`, action: () => choisirOutil(o) });
+  if (ECRAN_TACTILE) {
+    const gS = groupe(haut, 'Tactile'); gS.classList.add('edition');
+    boutons.verrou = bouton(gS, { id: 'bVerrou', ic: '🔓', lb: 'Verrou', titre: '', action: basculerVerrou });
+    boutons.doigts = bouton(gS, { ic: '☝️', lb: 'Doigts', titre: '', action: basculerDoigts });
+    majBoutonsTactiles();
+  }
 
   boutons.gTaille = groupe(haut, 'Épaisseur'); boutons.gTaille.classList.add('edition');
   for (let i = 0; i < 4; i++) boutons['t_' + i] = bouton(boutons.gTaille, { ic: ' ', lb: ' ', titre: '', action: () => choisirTaille(i) });
@@ -2243,6 +2294,11 @@ function construireInterface() {
 
   construirePanneauSignets();
   construireEtape5();
+  $('#visFermer').onclick = fermerVisionneuse;
+  $('#visMoins').onclick = () => zoomVis(1 / 1.25); $('#visPlus').onclick = () => zoomVis(1.25); $('#visAjuster').onclick = () => zoomVis(0);
+  $('#visCorps').addEventListener('scroll', () => majNumeroVis(), { passive: true });
+  $('#visionneuse').addEventListener('pointerdown', e => e.stopPropagation());
+  window.addEventListener('resize', () => { if (vis) appliquerZoomVis(); });
   initTheme();
   $('#bArreterVocal').onclick = () => arreterVocal(false);
   $('#bAnnulerVocal').onclick = () => arreterVocal(true);
@@ -2531,7 +2587,7 @@ const GOOGLE_CLIENT_ID = '265822694961-gheu69aasnjfuium06lhb850l9knatgb.apps.goo
 const DOSSIER_DRIVE = 'SecondBrain';
 const PORTEE_DRIVE = 'https://www.googleapis.com/auth/drive';
 const API_DRIVE = 'https://www.googleapis.com/drive/v3', UPLOAD_DRIVE = 'https://www.googleapis.com/upload/drive/v3';
-const params = new URLSearchParams(location.search);
+const params = new URLSearchParams(location.search || (location.hash.includes('access_token=') || location.hash.includes('error=') ? (() => { try { return sessionStorage.getItem('sb_recherche') || ''; } catch (_) { return ''; } })() : ''));
 const MODE_DRIVE = location.protocol === 'https:' || params.has('drive');
 const EST_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const EST_ANDROID = /Android/i.test(navigator.userAgent);
@@ -2548,7 +2604,7 @@ function lireJeton() {
 function recupererJetonRetour() {
   if (!location.hash.includes('access_token=') && !location.hash.includes('error=')) return null;
   const h = new URLSearchParams(location.hash.slice(1));
-  history.replaceState(null, '', URL_APP + location.search);
+  history.replaceState(null, '', URL_APP + (params.toString() ? '?' + params : ''));
   let attendu = null; try { attendu = sessionStorage.getItem('sb_etat_oauth'); sessionStorage.removeItem('sb_etat_oauth'); } catch (_) {}
   if (h.get('error')) return { erreur: h.get('error') };
   if (!attendu || h.get('state') !== attendu) return { erreur: 'réponse inattendue (state)' };
@@ -2560,7 +2616,7 @@ function seConnecterGoogle(silencieux) {
   // On enregistre tout avant de quitter la page.
   try { if (stockage && (sale || enCours)) ecrireBrouillon(); } catch (_) {}
   const etatOauth = Math.random().toString(36).slice(2) + Date.now().toString(36);
-  try { sessionStorage.setItem('sb_etat_oauth', etatOauth); localStorage.setItem('sb_derniere_connexion', String(Date.now())); } catch (_) {}
+  try { sessionStorage.setItem('sb_recherche', location.search); sessionStorage.setItem('sb_etat_oauth', etatOauth); localStorage.setItem('sb_derniere_connexion', String(Date.now())); } catch (_) {}
   const q = new URLSearchParams({ client_id: GOOGLE_CLIENT_ID, redirect_uri: URL_APP, response_type: 'token', scope: PORTEE_DRIVE,
     include_granted_scopes: 'true', state: etatOauth });
   if (silencieux) q.set('prompt', 'none');
@@ -2793,6 +2849,140 @@ async function ouvrirDrive(jeton) {
   await st.init();
   await ouvrirStockage(st, '☁️ Google Drive · ' + DOSSIER_DRIVE + (lectureSeule ? ' · lecture seule' : ''), msg => ecranGoogle(msg));
 }
+
+// ---------- Visionneuse intégrée (PDF et photos) ----------
+// Sur la tablette et l'iPhone, on lit les PDF dans l'app (rendu pdf.js), sans dépendre d'un lecteur externe.
+let vis = null;   // {fichier, pdf, zoom, pages, observateur}
+function ouvrirVisionneuse({ fichier, nom, page = 1, pdf = false }) {
+  fermerVisionneuse();
+  const fen = $('#visionneuse'), corps = $('#visCorps');
+  $('#visTitre').textContent = nom || fichier.replace(/^fichiers\//, '');
+  $('#visPage').textContent = pdf ? '…' : '';
+  corps.innerHTML = '<p class="visAttente">Chargement…</p>';
+  fen.classList.add('ouvert');
+  vis = { fichier, pdf, zoom: 1, pageDepart: page, rendus: new Map() };
+  const v = vis;
+  (async () => {
+    try {
+      if (!pdf) {
+        const b = await stockage.lireBlob(fichier);
+        if (v !== vis) return;
+        if (!b) throw new Error('fichier introuvable');
+        const img = document.createElement('img'); img.src = URL.createObjectURL(b); img.alt = nom || '';
+        corps.replaceChildren(img); v.img = img; appliquerZoomVis(); return;
+      }
+      const ent = await ouvrirPdf(fichier);
+      if (v !== vis) return;
+      if (ent.etat !== 'ok') throw new Error(ent.msg || 'PDF illisible');
+      v.doc = ent.doc; v.n = ent.doc.numPages;
+      const p1 = await ent.doc.getPage(1), vp = p1.getViewport({ scale: 1 });
+      v.ratio = vp.height / vp.width;
+      corps.replaceChildren();
+      v.boites = [];
+      for (let i = 1; i <= v.n; i++) {
+        const b = document.createElement('div'); b.className = 'visPage'; b.dataset.page = i;
+        const et = document.createElement('span'); et.className = 'visNum'; et.textContent = i; b.appendChild(et);
+        corps.appendChild(b); v.boites.push(b);
+      }
+      appliquerZoomVis();
+      v.observateur = new IntersectionObserver(entrees => {
+        for (const en of entrees) if (en.isIntersecting) rendrePageVis(v, +en.target.dataset.page);
+      }, { root: corps, rootMargin: '600px 0px' });
+      v.boites.forEach(b => v.observateur.observe(b));
+      if (page > 1) v.boites[page - 1].scrollIntoView();
+      majNumeroVis();
+    } catch (err) {
+      if (v === vis) corps.innerHTML = `<p class="visAttente">⚠ Impossible d'ouvrir ce fichier : ${echapper(err.message)}</p>`;
+    }
+  })();
+}
+function largeurPageVis() { return Math.max(200, ($('#visCorps').clientWidth - 24) * vis.zoom); }
+function appliquerZoomVis() {
+  if (!vis) return;
+  $('#visZoom').textContent = Math.round(vis.zoom * 100) + ' %';
+  if (vis.img) { vis.img.style.width = (vis.zoom * 100) + '%'; return; }
+  if (!vis.boites) return;
+  const l = largeurPageVis();
+  for (const b of vis.boites) { b.style.width = l + 'px'; b.style.height = l * vis.ratio + 'px'; }
+  // Les pages déjà dessinées à une autre taille seront redessinées quand on les revoit.
+  for (const [i, r] of vis.rendus) if (Math.abs(r.l - l) > 2) { vis.rendus.delete(i); const b = vis.boites[i - 1]; const c = b.querySelector('canvas'); if (c) c.style.opacity = 0.6; if (estVisibleVis(b)) rendrePageVis(vis, i); }
+}
+function estVisibleVis(b) { const c = $('#visCorps').getBoundingClientRect(), r = b.getBoundingClientRect(); return r.bottom > c.top - 600 && r.top < c.bottom + 600; }
+async function rendrePageVis(v, i) {
+  if (v !== vis || v.rendus.has(i)) return;
+  const l = largeurPageVis(), r = { l }; v.rendus.set(i, r);
+  try {
+    const page = await v.doc.getPage(i);
+    const echelle = Math.min(l * dpr, 3000) / page.getViewport({ scale: 1 }).width;
+    const vp = page.getViewport({ scale: echelle });
+    const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    if (v !== vis || v.rendus.get(i) !== r) return;
+    const b = v.boites[i - 1], ancien = b.querySelector('canvas');
+    if (ancien) ancien.replaceWith(c); else b.insertBefore(c, b.firstChild);
+  } catch (err) { console.warn('Page', i, err); v.rendus.delete(i); }
+}
+function majNumeroVis() {
+  if (!vis || !vis.boites) return;
+  const c = $('#visCorps').getBoundingClientRect(), milieu = c.top + c.height / 3;
+  let n = 1;
+  for (const b of vis.boites) { const r = b.getBoundingClientRect(); if (r.top <= milieu) n = +b.dataset.page; else break; }
+  $('#visPage').textContent = `p. ${n} / ${vis.n}`;
+}
+function zoomVis(f) {
+  if (!vis) return;
+  const corps = $('#visCorps'), avant = corps.scrollTop / Math.max(1, corps.scrollHeight);
+  vis.zoom = borne(f === 0 ? 1 : vis.zoom * f, 0.5, 4);
+  appliquerZoomVis();
+  corps.scrollTop = avant * corps.scrollHeight;
+}
+function fermerVisionneuse() {
+  if (!vis) return;
+  if (vis.observateur) vis.observateur.disconnect();
+  if (vis.img) URL.revokeObjectURL(vis.img.src);
+  vis = null;
+  $('#visionneuse').classList.remove('ouvert');
+  $('#visCorps').replaceChildren();
+}
+
+// ---------- Stylet seul / doigts ----------
+function majBoutonsTactiles() {
+  if (boutons.doigts) {
+    boutons.doigts.classList.toggle('actif', dessinDoigts);
+    boutons.doigts.querySelector('.lb').textContent = dessinDoigts ? 'Doigts ✓' : 'Doigts';
+    boutons.doigts.title = dessinDoigts ? 'Les doigts dessinent aussi (comme le stylet). Toucher pour que seul le stylet dessine.' : 'Seul le stylet dessine ; 1 doigt déplace, 2 doigts zooment. Toucher pour permettre de dessiner avec les doigts.';
+  }
+  if (boutons.verrou) {
+    boutons.verrou.classList.toggle('verrouille', verrouStylet);
+    boutons.verrou.querySelector('.ic').textContent = verrouStylet ? '🔒' : '🔓';
+    boutons.verrou.querySelector('.lb').textContent = verrouStylet ? 'Stylet seul' : 'Verrou';
+    boutons.verrou.title = verrouStylet ? 'Verrou activé : seul le stylet agit (dessin et boutons). Toucher ce bouton pour déverrouiller.' : 'Activer le verrou : seul le stylet agit, la paume et les doigts sont ignorés partout (la vue ne bouge plus).';
+  }
+  document.documentElement.classList.toggle('verrou', verrouStylet);
+}
+function basculerDoigts() {
+  dessinDoigts = !dessinDoigts;
+  try { localStorage.setItem('sb_doigts', dessinDoigts ? '1' : '0'); } catch (_) {}
+  majBoutonsTactiles();
+  message(dessinDoigts ? '☝️ Les doigts dessinent aussi.' : '✏️ Seul le stylet dessine. 1 doigt = déplacer, 2 doigts = zoom.', 3500);
+}
+function basculerVerrou() {
+  verrouStylet = !verrouStylet;
+  if (verrouStylet && geste && (geste.type === 'pincer' || (geste.type === 'pan' && geste.tactile))) annulerGeste();
+  if (verrouStylet) touches.clear();
+  majBoutonsTactiles();
+}
+// Le verrou bloque toute entrée qui n'est pas le stylet, avant tout le reste (phase de capture).
+function bloquerHorsStylet(e) {
+  if (!verrouStylet || e.pointerType === 'pen') return;
+  if (!e.pointerType && e.type === 'click' && e.detail === 0) return;      // clavier
+  if (e.target && e.target.closest && e.target.closest('#bVerrou')) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+}
+for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'click', 'dblclick', 'contextmenu', 'mousedown'])
+  window.addEventListener(t, bloquerHorsStylet, { capture: true, passive: false });
+window.addEventListener('wheel', e => { if (verrouStylet) { e.preventDefault(); e.stopImmediatePropagation(); } }, { capture: true, passive: false });
+window.addEventListener('touchmove', e => { if (verrouStylet && ![...e.touches].some(t => t.touchType === 'stylus')) e.preventDefault(); }, { capture: true, passive: false });
 
 // ---------- Appli installable (PWA) ----------
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
