@@ -107,6 +107,7 @@ html.sombre #etat.attente{background:#3d3200;border-color:#e67700;color:#ffe066}
 #visionneuse.ouvert{display:flex}
 .visBarre{display:flex;align-items:center;gap:10px;padding:6px 10px;background:var(--barre);border-bottom:1px solid var(--bord);color:var(--texte)}
 .visBarre button{min-width:44px;height:44px;flex-direction:row;font-size:20px}
+#visModifier{font-size:15px!important;padding:0 12px;background:#1971c2;color:#fff;border-radius:10px}
 #visTitre{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #visPage{font-size:14px;color:var(--doux);white-space:nowrap}
 .visZoom{display:flex;align-items:center;gap:2px}
@@ -169,6 +170,7 @@ html.verrou #scene{cursor:not-allowed}
 <div id="visionneuse"><div class="visBarre">
   <button type="button" id="visFermer" title="Fermer (Échap)">✕</button>
   <span id="visTitre"></span><span id="visPage"></span>
+  <button type="button" id="visModifier" title="Ouvrir ce fichier dans une autre app pour le modifier">✏️ Modifier</button>
   <span class="visZoom"><button type="button" id="visMoins" title="Plus petit">−</button><span id="visZoom">100 %</span><button type="button" id="visPlus" title="Plus grand">+</button><button type="button" id="visAjuster" title="Largeur de l'écran">↔</button></span>
 </div><div id="visCorps"></div></div>
 <div id="accueil"><div class="carte" id="carteAccueil"></div></div>
@@ -226,7 +228,7 @@ const DOC = [
   "trait : x, y = origine (monde) ; echelle = unités monde par unité de « points » (= 1/zoom au moment du tracé) ; points = liste plate [dx, dy, dx, dy, ...] relative à l'origine, à multiplier par echelle ; si pression = true, la liste est [dx, dy, p, ...] avec p entre 0 et 1 ; epaisseur = épaisseur en unités monde (épaisseur écran ÷ zoom) ; couleur = couleur CSS.",
   "texte : x, y = coin haut-gauche (monde) ; texte = contenu (\\n = retour à la ligne) ; taille = hauteur de police en unités monde (taille écran ÷ zoom) ; couleur.",
   "image : x, y (haut-gauche), largeur, hauteur (monde), fichier = chemin relatif (ex. fichiers/2026-12-07_photo.jpg), nom = nom d'origine.",
-  "document : un PDF affiché comme carte cliquable (aperçu de la 1re page) ; x, y, largeur, hauteur, fichier, nom, pages (nombre de pages). Un clic sur « Ouvrir » l'ouvre dans le lecteur PDF.",
+  "document : un fichier affiché comme carte cliquable ; x, y, largeur, hauteur, fichier, nom. PDF (sans « format », ou format \"pdf\") : aperçu de la 1re page, pages (nombre de pages). Autre fichier (Word, Excel…) : format (extension, ex. \"docx\"), taille (octets). « Ouvrir » : visionneuse (PDF) ou ouverture dans une autre app pour modifier.",
   "vocal : x, y, largeur, hauteur, fichier (son .m4a ou .webm dans fichiers/), nom, duree (secondes), onde (48 nombres de 0 à 100 pour dessiner la forme d'onde).",
   "pdf : une entrée par page ; mêmes champs qu'image + page (numéro à partir de 1). Les traits posés par-dessus sont des éléments normaux avec un ordre plus grand.",
   "Prévu : champ facultatif repere (id d'un repère imbriqué ; absent = repère racine) pour le zoom vraiment infini ; types image / pdf / vocal avec fichier = chemin relatif dans fichiers/.",
@@ -866,7 +868,8 @@ async function copierDansFichiers(f) {
 function typeDeFichier(f) {
   if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) return 'pdf';
   if (f.type.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|svg|heic|heif|avif)$/i.test(f.name)) return 'image';
-  return null;
+  return 'autre';     // Word, Excel, PowerPoint, texte… : carte « document » sans aperçu
+
 }
 async function importerFichiers(liste, sx, sy) {
   if (!stockage || lectureSeule) return;
@@ -894,6 +897,10 @@ async function importerFichiers(liste, sx, sy) {
           lw = ent.bmp.width * k; lh = ent.bmp.height * k;
         } else message(`⚠ « ${f.name} » copié, mais l'image n'a pas pu être lue (${ent.msg}).`, 6000);
         ajout.push({ id: nouvelId(), type: 'image', ordre: prochainOrdre++, x: pos.x, y: pos.y, largeur: lw / z, hauteur: lh / z, fichier: chemin, nom: f.name });
+        pos = { x: pos.x + lw / z + ecart, y: pos.y };
+      } else if (typeDeFichier(f) === 'autre') {
+        const lw = 220, lh = 300;
+        ajout.push({ id: nouvelId(), type: 'document', ordre: prochainOrdre++, x: pos.x, y: pos.y, largeur: lw / z, hauteur: lh / z, fichier: chemin, nom: f.name, format: extension(f.name), taille: f.size });
         pos = { x: pos.x + lw / z + ecart, y: pos.y };
       } else {
         const ent = await ouvrirPdf(chemin, f);
@@ -941,7 +948,7 @@ document.addEventListener('paste', e => {
   if (fs.length) { e.preventDefault(); importerFichiers(fs, (souris || { x: W / 2 }).x, (souris || { y: H / 2 }).y); }
 });
 const entreeFichier = document.createElement('input');
-entreeFichier.type = 'file'; entreeFichier.multiple = true; entreeFichier.accept = 'image/*,application/pdf,.pdf';
+entreeFichier.type = 'file'; entreeFichier.multiple = true; entreeFichier.accept = '*/*';
 entreeFichier.addEventListener('change', () => { importerFichiers(entreeFichier.files, W / 2, H / 2); entreeFichier.value = ''; });
 function ouvrirImport() { entreeFichier.click(); }
 // Les annotations posées sur une page/photo bougent avec elle.
@@ -975,6 +982,16 @@ function tronquer(c, txt, max) {
   return txt.slice(0, a) + '…';
 }
 const PART_BANDE = 0.2;   // bas de la carte = zone « Ouvrir »
+// Documents qui ne sont pas des PDF (Word, Excel…) : champ « format » (extension). Les anciens documents sont des PDF.
+const extension = nom => ((nom.match(/\.([a-z0-9]{1,6})$/i) || [])[1] || '').toLowerCase();
+const estDocPdf = el => el.type === 'document' && (!el.format || el.format === 'pdf');
+const FORMATS = { doc: ['Word', '📘', '#2b579a'], docx: ['Word', '📘', '#2b579a'], odt: ['Texte', '📘', '#2b579a'], rtf: ['Texte', '📘', '#2b579a'],
+  xls: ['Excel', '📗', '#217346'], xlsx: ['Excel', '📗', '#217346'], csv: ['Tableur', '📗', '#217346'], ods: ['Tableur', '📗', '#217346'],
+  ppt: ['PowerPoint', '📙', '#c43e1c'], pptx: ['PowerPoint', '📙', '#c43e1c'], odp: ['Présentation', '📙', '#c43e1c'],
+  txt: ['Texte', '📄', '#495057'], md: ['Texte', '📄', '#495057'], zip: ['Archive', '🗜️', '#495057'],
+  mp4: ['Vidéo', '🎬', '#495057'], mov: ['Vidéo', '🎬', '#495057'], mp3: ['Audio', '🎵', '#495057'], m4a: ['Audio', '🎵', '#495057'] };
+const infoFormat = el => FORMATS[el.format] || [(el.format || 'Fichier').toUpperCase(), '📄', '#495057'];
+const tailleLisible = o => !o ? '' : o < 1024 ? o + ' o' : o < 1048576 ? Math.round(o / 1024) + ' Ko' : (o / 1048576).toFixed(1).replace('.', ',') + ' Mo';
 function dansZoneOuvrir(el, m) { return el.type === 'document' && m.y >= el.y + el.hauteur * (1 - PART_BANDE); }
 function dessinerDocument(c, el, sx0, sy0, sw, sh) {
   if (sw < 24) { c.fillStyle = T.bordDoux; c.fillRect(sx0, sy0, Math.max(sw, 1), Math.max(sh, 1)); return; }
@@ -986,10 +1003,21 @@ function dessinerDocument(c, el, sx0, sy0, sw, sh) {
   c.save(); rectArrondi(c, sx0, sy0, sw, sh, r); c.clip();
   // Aperçu de la 1re page
   const mg = sw * 0.07, zx = sx0 + mg, zy = sy0 + mg, zw = sw - 2 * mg, zh = sh - bande - 1.5 * mg;
-  const ent = cachePdf.get(el.fichier);
-  if (!ent) ouvrirPdf(el.fichier);
+  const pdf = estDocPdf(el), ent = pdf ? cachePdf.get(el.fichier) : null;
+  if (pdf && !ent) ouvrirPdf(el.fichier);
   let apercu = false;
-  if (ent && ent.etat === 'ok') {
+  if (!pdf) {
+    const [lib, ic, coul] = infoFormat(el);
+    c.fillStyle = T.attente; c.fillRect(zx, zy, zw, zh);
+    if (zh > 20) {
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = Math.min(zh, zw) * 0.38 + 'px ' + POLICE; c.fillStyle = T.doux; c.fillText(ic, zx + zw / 2, zy + zh * 0.42);
+      c.font = `700 ${Math.min(zh, zw) * 0.13}px ${POLICE}`; c.fillStyle = coul; c.fillText(lib, zx + zw / 2, zy + zh * 0.78);
+      c.textAlign = 'left';
+    }
+    apercu = true;
+  }
+  if (pdf && ent && ent.etat === 'ok') {
     const cle = el.fichier + '#1'; pagesVisibles.add(cle);
     const p = cachePages.get(cle);
     const voulu = Math.min(1024, Math.max(128, Math.pow(2, Math.ceil(Math.log2(Math.max(zw * dpr, 1))))));
@@ -1015,7 +1043,7 @@ function dessinerDocument(c, el, sx0, sy0, sw, sh) {
     c.textBaseline = 'alphabetic'; c.fillStyle = T.texte; c.font = `600 ${t1}px ${POLICE}`;
     c.fillText(tronquer(c, el.nom || el.fichier, sw - 2 * mg), sx0 + mg, by + bande * 0.43);
     c.font = `${t2}px ${POLICE}`; c.fillStyle = T.doux;
-    c.fillText(el.pages ? `${el.pages} page${el.pages > 1 ? 's' : ''}` : 'PDF', sx0 + mg, by + bande * 0.8);
+    c.fillText(!pdf ? [infoFormat(el)[0], tailleLisible(el.taille)].filter(Boolean).join(' · ') : el.pages ? `${el.pages} page${el.pages > 1 ? 's' : ''}` : 'PDF', sx0 + mg, by + bande * 0.8);
     c.fillStyle = '#1971c2'; c.font = `600 ${t2}px ${POLICE}`; c.textAlign = 'right';
     c.fillText('Ouvrir ↗', sx0 + sw - mg, by + bande * 0.8); c.textAlign = 'left';
   }
@@ -1024,6 +1052,7 @@ function dessinerDocument(c, el, sx0, sy0, sw, sh) {
 }
 // Ouvre le PDF dans un nouvel onglet (lecteur PDF du navigateur).
 function ouvrirDocument(el, page) {
+  if (!estDocPdf(el)) { ouvrirAilleurs(el); return; }
   if (MODE_DRIVE || ECRAN_TACTILE) { ouvrirVisionneuse({ fichier: el.fichier, nom: el.nom, page: page || 1, pdf: true }); return; }
   const ent = cachePdf.get(el.fichier), frag = page ? '#page=' + page : '';
   if (ent && ent.blob) { window.open(URL.createObjectURL(new Blob([ent.blob], { type: 'application/pdf' })) + frag, '_blank'); return; }
@@ -1676,13 +1705,13 @@ function lancerRecherche() {
         extrait: el.type === 'formule' ? '<code>' + extraitAutour(o, nn, mots) + '</code>' : extraitAutour(o, nn, mots), aller: () => allerVersElement(el) });
     } else if (ICONES[el.type] && el.nom) {
       const nn = normAligne(el.nom);
-      if (contient(nn)) res.push({ ico: ICONES[el.type], titre: surligner(el.nom, nn, mots, 0, el.nom.length), extrait: { image: 'Photo', document: 'Document PDF (carte)', vocal: 'Vocal' }[el.type], aller: () => allerVersElement(el) });
+      if (contient(nn)) res.push({ ico: ICONES[el.type], titre: surligner(el.nom, nn, mots, 0, el.nom.length), extrait: el.type === 'document' ? (estDocPdf(el) ? 'Document PDF (carte)' : 'Document ' + infoFormat(el)[0]) : { image: 'Photo', vocal: 'Vocal' }[el.type], aller: () => allerVersElement(el) });
     }
   }
   afficherResultats(res);
   // Texte des PDF (en arrière-plan ; le premier passage lit chaque PDF une fois).
   const pdfs = new Map();
-  for (const el of elements) if (el.type === 'pdf' || el.type === 'document') {
+  for (const el of elements) if (el.type === 'pdf' || estDocPdf(el)) {
     let f = pdfs.get(el.fichier);
     if (!f) pdfs.set(el.fichier, f = { nom: el.nom || el.fichier.replace(/^fichiers\//, ''), doc: null, pages: new Map() });
     if (el.type === 'document') f.doc = f.doc || el; else if (!f.pages.has(el.page)) f.pages.set(el.page, el);
@@ -2344,6 +2373,8 @@ function construireInterface() {
   construirePanneauSignets();
   construireEtape5();
   $('#visFermer').onclick = fermerVisionneuse;
+  $('#visModifier').onclick = () => { if (vis) ouvrirAilleurs({ fichier: vis.fichier, nom: $('#visTitre').textContent }); };
+  if (!MODE_DRIVE) $('#visModifier').style.display = 'none';
   $('#visMoins').onclick = () => zoomVis(1 / 1.25); $('#visPlus').onclick = () => zoomVis(1.25); $('#visAjuster').onclick = () => zoomVis(0);
   $('#visCorps').addEventListener('scroll', () => majNumeroVis(), { passive: true });
   $('#visionneuse').addEventListener('pointerdown', e => e.stopPropagation());
@@ -2814,7 +2845,8 @@ function stockageDrive(racineId, nomDossier) {
       await apiDrive(`${API_DRIVE}/files/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
       fichiersId.delete(chemin);
     },
-    async creerDossier(nom) { if (!lectureSeule) await idDossier(nom, true); }
+    async creerDossier(nom) { if (!lectureSeule) await idDossier(nom, true); },
+    async idFichier(chemin) { try { return await trouver(chemin); } catch (err) { throw noter(err); } }
   };
   return st;
 }
@@ -2993,6 +3025,73 @@ function fermerVisionneuse() {
   $('#visionneuse').classList.remove('ouvert');
   $('#visCorps').replaceChildren();
 }
+
+// ---------- Modifier un fichier dans une autre app ----------
+// Les fichiers sont dans Google Drive (dossier SecondBrain/fichiers). Sur la tablette et le téléphone, on ouvre
+// le fichier dans l'app Google Drive ; de là : « Modifier » (Google Docs/Sheets/Slides garde le format Word/Excel/
+// PowerPoint), « Annoter » pour un PDF, ou ⋮ → « Ouvrir avec » pour choisir une autre app. Le fichier modifié reste
+// au même endroit dans Drive, et l'app le recharge toute seule (voir verifierFichiersModifies).
+const ANDROID_PROBABLE = EST_ANDROID || (/Linux/.test(navigator.userAgent) && !/CrOS/.test(navigator.userAgent) && navigator.maxTouchPoints > 0);
+async function ouvrirAilleurs(el) {
+  const nom = el.nom || el.fichier.replace(/^fichiers\//, '');
+  if (!stockage || !stockage.drive) {
+    // PC (dossier local) : une page web ne peut pas lancer Word sur un fichier du disque.
+    message(`Pour modifier « ${nom} » : ouvre-le depuis ton dossier SecondBrain › fichiers (Explorateur Windows). Tes modifications seront reprises ici automatiquement.`, 9000);
+    return;
+  }
+  let id = null;
+  try { id = await stockage.idFichier(el.fichier); } catch (err) { if (err.reconnexion) { message('🔑 Reconnecte-toi à Google (touche l\'état en bas) puis réessaie.', 6000); return; } }
+  if (!id) { message(`⚠ « ${nom} » est introuvable dans Google Drive (pas encore envoyé ?).`, 6000); return; }
+  const web = `https://drive.google.com/file/d/${id}/view`;
+  attenteRetourEditeur = true;
+  if (ANDROID_PROBABLE) location.href = `intent://drive.google.com/file/d/${id}/view#Intent;scheme=https;package=com.google.android.apps.docs;S.browser_fallback_url=${encodeURIComponent(web)};end`;
+  else window.open(web, '_blank');
+}
+
+// ---------- Fichiers modifiés ailleurs : on recharge ----------
+let datesFichiers = null, attenteRetourEditeur = false, verifFichiersEnCours = false;
+async function verifierFichiersModifies() {
+  if (!stockage || verifFichiersEnCours || document.hidden) return;
+  verifFichiersEnCours = true;
+  try {
+    if (!datesFichiers) datesFichiers = new Map(Object.entries((bd && await bdLire('datesFichiers').catch(() => null)) || {}));
+    const liste = await stockage.lister('fichiers');
+    let change = false;
+    for (const { nom, date } of liste) {
+      const chemin = 'fichiers/' + nom, avant = datesFichiers.get(chemin);
+      if (avant !== undefined && date > avant + 1000) { await invaliderFichier(chemin); change = true; }
+      datesFichiers.set(chemin, date);
+    }
+    if (bd) bdEcrire('datesFichiers', Object.fromEntries(datesFichiers)).catch(() => {});
+    if (change) { sceneSale = true; demanderRendu(); }
+  } catch (_) { /* hors ligne : on réessaiera */ }
+  finally { verifFichiersEnCours = false; }
+}
+async function invaliderFichier(chemin) {
+  if (bd) { const t = bd.transaction('kv', 'readwrite'); t.objectStore('kv').delete('blob:' + chemin); t.objectStore('kv').delete('textePdf1:' + chemin); }
+  cacheImages.delete(chemin); cachePdf.delete(chemin); textesPdf.delete(chemin);
+  for (const cle of [...cachePages.keys()]) if (cle.startsWith(chemin + '#')) cachePages.delete(cle);
+  const docs = elements.filter(e => e.fichier === chemin);
+  const nom = docs[0] ? (docs[0].nom || chemin) : chemin.replace(/^fichiers\//, '');
+  message(`🔄 « ${nom} » a été modifié : mis à jour.`, 4000);
+  if (vis && vis.fichier === chemin) { const v = vis; ouvrirVisionneuse({ fichier: v.fichier, nom: $('#visTitre').textContent, page: 1, pdf: v.pdf }); }
+  // Nombre de pages d'un PDF qui a changé : on met la carte à jour.
+  if (!lectureSeule && docs.some(estDocPdf)) {
+    const ent = await ouvrirPdf(chemin);
+    if (ent.etat === 'ok') {
+      const aMaj = elements.filter(e => e.fichier === chemin && estDocPdf(e) && e.pages !== ent.doc.numPages);
+      if (aMaj.length) executer({ retirer: aMaj, ajouter: aMaj.map(e => Object.assign(copie(e), { pages: ent.doc.numPages })) });
+    }
+  }
+  // Taille d'un document Word/Excel… mise à jour sur la carte.
+  if (!lectureSeule) {
+    const autres = elements.filter(e => e.fichier === chemin && e.type === 'document' && !estDocPdf(e));
+    if (autres.length) { const b = await stockage.lireBlob(chemin).catch(() => null); if (b && autres.some(e => e.taille !== b.size)) executer({ retirer: autres, ajouter: autres.map(e => Object.assign(copie(e), { taille: b.size })) }); }
+  }
+}
+setInterval(verifierFichiersModifies, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { verifierFichiersModifies(); if (attenteRetourEditeur) { attenteRetourEditeur = false; setTimeout(verifierFichiersModifies, 5000); } } });
+window.addEventListener('focus', () => verifierFichiersModifies());
 
 // ---------- Stylet seul / doigts ----------
 function majBoutonsTactiles() {
