@@ -136,6 +136,7 @@ html.verrou #scene{cursor:not-allowed}
 .visPage canvas.visAnnot{position:absolute;inset:0;width:100%;height:100%}
 #visionneuse.annoter #visCorps{touch-action:none}
 #visionneuse.annoter .visPage{cursor:crosshair}
+.visTexteEdit{position:absolute;z-index:2;margin:0;padding:0 1px;border:1.5px dashed #1971c2;border-radius:3px;background:rgba(255,255,255,.55);outline:none;resize:none;overflow:hidden;white-space:pre;font-family:"Segoe UI",system-ui,sans-serif;box-sizing:content-box;touch-action:auto}
 #choix .toujours{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--texte2);padding:4px 2px}
 #choix .toujours input{width:20px;height:20px}
 #choix .aide{font-size:13px;color:var(--doux);line-height:1.45;margin:10px 0 0}
@@ -3059,6 +3060,7 @@ function majNumeroVis() {
 }
 function zoomVis(f) {
   if (!vis) return;
+  terminerTexteVis();
   const corps = $('#visCorps'), avant = corps.scrollTop / Math.max(1, corps.scrollHeight);
   vis.zoom = borne(f === 0 ? 1 : vis.zoom * f, 0.5, 4);
   appliquerZoomVis();
@@ -3066,6 +3068,7 @@ function zoomVis(f) {
 }
 function fermerVisionneuse() {
   if (!vis) return;
+  terminerTexteVis();
   if (vis.observateur) vis.observateur.disconnect();
   if (vis.img) URL.revokeObjectURL(vis.img.src);
   vis = null;
@@ -3182,7 +3185,7 @@ function construireOutilsVis() {
   act('🗑️', 'Supprimer', 'Supprimer la sélection', supprimerSelVis, 'visSuppr');
   majOutilsVis();
 }
-function choisirOutilVis(o) { reglagesVis.outil = o; if (o !== 'selection') selVis.clear(); garderReglagesVis(); majOutilsVis(); peindreTousVis(); }
+function choisirOutilVis(o) { terminerTexteVis(); reglagesVis.outil = o; if (o !== 'selection') selVis.clear(); garderReglagesVis(); majOutilsVis(); peindreTousVis(); }
 function majOutilsVis() {
   const o = reglagesVis.outil, fen = $('#visionneuse');
   fen.classList.toggle('annoter', o !== 'lire');
@@ -3217,16 +3220,31 @@ function peindrePageVis(i) {
   const c = coucheVis(i), cx = c.getContext('2d'), L = vis.boites[i - 1].clientWidth;
   cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, c.width, c.height);
   const g = gesteVis && gesteVis.page === i ? gesteVis : null;
+  const redim = g && g.type === 'redim';
   for (const a of annotsDePage(vis.fichier, i)) {
     if (g && g.type === 'gomme' && g.efface.has(a.id)) continue;
+    if (texteVis && texteVis.a && texteVis.a.id === a.id) continue;          // en cours d'écriture : c'est la boîte qui l'affiche
+    if (redim && selVis.has(a.id)) { peindreAnnot(cx, redimAnnot(a, g.x0, g.y0, g.k), 0, 0, L); continue; }
     const bouge = g && g.type === 'deplacer' && selVis.has(a.id);
     peindreAnnot(cx, a, 0, 0, L, bouge ? g.dx : 0, bouge ? g.dy : 0);
   }
-  // Sélection : cadres
-  for (const a of annotsDePage(vis.fichier, i)) if (selVis.has(a.id)) {
+  // Sélection : cadres + poignée de taille (coin en bas à droite)
+  let u = null;
+  for (const a0 of annotsDePage(vis.fichier, i)) if (selVis.has(a0.id)) {
+    const a = redim ? redimAnnot(a0, g.x0, g.y0, g.k) : a0;
     const bt = boiteAnnot(a), d = g && g.type === 'deplacer' ? [g.dx, g.dy] : [0, 0];
     cx.strokeStyle = '#1971c2'; cx.lineWidth = 1.5; cx.setLineDash([5, 4]);
     cx.strokeRect((bt.x0 + d[0]) * L - 3, (bt.y0 + d[1]) * L - 3, (bt.x1 - bt.x0) * L + 6, (bt.y1 - bt.y0) * L + 6); cx.setLineDash([]);
+    const b = { x0: bt.x0 + d[0], y0: bt.y0 + d[1], x1: bt.x1 + d[0], y1: bt.y1 + d[1] };
+    u = u ? { x0: Math.min(u.x0, b.x0), y0: Math.min(u.y0, b.y0), x1: Math.max(u.x1, b.x1), y1: Math.max(u.y1, b.y1) } : b;
+  }
+  vis.poignees = vis.poignees || {};
+  vis.poignees[i] = u;
+  if (u) {
+    const hx = u.x1 * L + 4, hy = u.y1 * L + 4;
+    cx.fillStyle = '#fff'; cx.strokeStyle = '#1971c2'; cx.lineWidth = 2;
+    cx.beginPath(); cx.rect(hx - 9, hy - 9, 18, 18); cx.fill(); cx.stroke();
+    cx.beginPath(); cx.moveTo(hx - 4, hy + 4); cx.lineTo(hx + 4, hy - 4); cx.moveTo(hx, hy + 4); cx.lineTo(hx + 4, hy); cx.stroke();
   }
   if (g && g.type === 'trait') peindreAnnot(cx, g.a, 0, 0, L);
   if (g && g.type === 'rect') {
@@ -3234,6 +3252,13 @@ function peindrePageVis(i) {
     cx.fillStyle = 'rgba(25,113,194,.08)'; cx.fillRect(x, y, w, h); cx.strokeStyle = '#1971c2'; cx.lineWidth = 1; cx.strokeRect(x, y, w, h);
   }
   if (g && g.type === 'gomme' && g.pos) { cx.strokeStyle = '#495057'; cx.lineWidth = 1; cx.beginPath(); cx.arc(g.pos[0] * L, g.pos[1] * L, RAYON_GOMME_VIS * L, 0, Math.PI * 2); cx.stroke(); }
+}
+// Agrandit / rapetisse une annotation autour du point (x0, y0) : le texte change de taille, le trait aussi (épaisseur comprise).
+function redimAnnot(a, x0, y0, k) {
+  const c = copie(a); c.x = x0 + (a.x - x0) * k; c.y = y0 + (a.y - y0) * k; delete c._b;
+  if (a.outil === 'texte') c.taille = a.taille * k;
+  else { const st = a.pression ? 3 : 2; c.points = a.points.slice(); for (let j = 0; j < c.points.length; j += st) { c.points[j] *= k; c.points[j + 1] *= k; } c.epaisseur = a.epaisseur * k; }
+  return c;
 }
 function peindreTousVis() { if (!vis || !vis.boites) return; for (const i of vis.rendus.keys()) peindrePageVis(i); vis.versionPeinte = annotsVersion; }
 const RAYON_GOMME_VIS = 0.012;
@@ -3263,6 +3288,7 @@ function distanceAuTrait(a, u, v) {
 }
 function debutGesteVis(e) {
   if (!vis || !vis.boites || lectureSeule) return;
+  if (texteVis) { e.preventDefault(); terminerTexteVis(); return; }
   const o = reglagesVis.outil; if (o === 'lire') return;
   const bt = e.target.closest && e.target.closest('.visPage'); if (!bt) return;
   const page = +bt.dataset.page;
@@ -3273,12 +3299,17 @@ function debutGesteVis(e) {
   const [u, v] = posPageVis(e, page), pr = e.pointerType === 'pen';
   const gomme = o === 'gomme' || (pr && (e.button === 5 || (e.buttons & 32)));
   if (gomme) { gesteVis = { type: 'gomme', id: e.pointerId, page, efface: new Set(), pos: [u, v] }; effacerVis(u, v); return; }
-  if (o === 'texte') { const a = annotSous(page, u, v, 0.004); ecrireTexteVis(page, a && a.outil === 'texte' ? a : null, u, v); return; }
+  if (o === 'texte') { const a = annotSous(page, u, v, 0.004); ecrireTexteVis(page, a && a.outil === 'texte' ? a : null, u, v - TAILLES_VIS.texte[reglagesVis.taille.texte] * 0.6); return; }
   if (o === 'selection') {
+    const pg = vis.poignees && vis.poignees[page], L = vis.boites[page - 1].clientWidth;
+    if (pg && selVis.size && Math.abs((u - pg.x1) * L - 4) < 18 && Math.abs((v - pg.y1) * L - 4) < 18) {
+      gesteVis = { type: 'redim', id: e.pointerId, page, x0: pg.x0, y0: pg.y0, w0: pg.x1 - pg.x0, h0: pg.y1 - pg.y0, k: 1 }; return;
+    }
     const a = annotSous(page, u, v, 0.01);
+    const dejaSeul = a && selVis.size === 1 && selVis.has(a.id);
     if (a) {
       if (!selVis.has(a.id)) { if (!e.shiftKey) selVis.clear(); selVis.add(a.id); }
-      gesteVis = { type: 'deplacer', id: e.pointerId, page, u0: u, v0: v, dx: 0, dy: 0 };
+      gesteVis = { type: 'deplacer', id: e.pointerId, page, u0: u, v0: v, dx: 0, dy: 0, retoucher: dejaSeul ? a : null };
     } else gesteVis = { type: 'rect', id: e.pointerId, page, u0: u, v0: v, u1: u, v1: v };
     majOutilsVis(); peindrePageVis(page); return;
   }
@@ -3304,6 +3335,10 @@ function mouvementGesteVis(e) {
     } else if (g.type === 'gomme') { g.pos = [u, v]; effacerVis(u, v); }
     else if (g.type === 'rect') { g.u1 = u; g.v1 = v; }
     else if (g.type === 'deplacer') { g.dx = u - g.u0; g.dy = v - g.v0; }
+    else if (g.type === 'redim') {
+      const kx = g.w0 > 0.004 ? (u - g.x0) / g.w0 : 0, ky = g.h0 > 0.004 ? (v - g.y0) / g.h0 : 0;
+      g.k = borne(Math.max(kx, ky) || 1, 0.05, 40);
+    }
   }
   peindrePageVis(g.page);
 }
@@ -3317,6 +3352,11 @@ function finGesteVis(e) {
     if (!e.shiftKey) selVis.clear();
     if (x1 - x0 > 0.003 || y1 - y0 > 0.003) for (const a of annotsDePage(vis.fichier, g.page)) { const b = boiteAnnot(a); if (b.x1 >= x0 && b.x0 <= x1 && b.y1 >= y0 && b.y0 <= y1) selVis.add(a.id); }
     majOutilsVis();
+  } else if (g.type === 'redim' && Math.abs(g.k - 1) > 0.005) {
+    const avant = [...selVis].map(id => annotsM.get(id)).filter(a => a && a.page === g.page);
+    executer({ retirer: avant, ajouter: avant.map(a => redimAnnot(a, g.x0, g.y0, g.k)) });
+  } else if (g.type === 'deplacer' && !(Math.abs(g.dx) > 0.0005 || Math.abs(g.dy) > 0.0005) && g.retoucher && g.retoucher.outil === 'texte') {
+    ecrireTexteVis(g.page, g.retoucher);           // toucher de nouveau un texte sélectionné : on le modifie
   } else if (g.type === 'deplacer' && (Math.abs(g.dx) > 0.0005 || Math.abs(g.dy) > 0.0005)) {
     const avant = [...selVis].map(id => annotsM.get(id)).filter(Boolean);
     executer({ retirer: avant, ajouter: avant.map(a => { const c = copie(a); c.x += g.dx; c.y += g.dy; delete c._b; return c; }) });
@@ -3341,22 +3381,45 @@ function changerSelVis(f) {
   for (const id of selVis) { const a = annotsM.get(id); if (!a) continue; const ch = f(a); if (!ch) continue; avant.push(a); const c = Object.assign(copie(a), ch); delete c._b; apres.push(c); }
   if (avant.length) executer({ retirer: avant, ajouter: apres });
 }
+// Texte écrit directement sur la page, dans une boîte qu'on voit grandir pendant qu'on tape.
+let texteVis = null;   // {page, a (texte existant ou null), u, v, ta, taille, couleur}
 function ecrireTexteVis(page, a, u, v) {
-  const d = $('#choix');
-  d.innerHTML = `<div class="carte"><h2>${a ? 'Modifier le texte' : 'Ajouter du texte'}</h2>
-    <textarea id="visTexte" rows="4" style="width:100%;font:inherit;font-size:16px;padding:10px;border:2px solid var(--champ);border-radius:10px;background:var(--surface);color:var(--texte)"></textarea>
-    <div class="boutons" style="margin-top:10px"><button data-r="ok">✓ ${a ? 'Enregistrer' : 'Ajouter'}</button>${a ? '<button data-r="suppr" class="second">🗑️ Supprimer ce texte</button>' : ''}<button data-r="" class="second">Annuler</button></div></div>`;
-  d.style.display = 'flex';
-  const ta = $('#visTexte'); ta.value = a ? a.texte : ''; setTimeout(() => ta.focus(), 50);
-  ta.addEventListener('keydown', e => e.stopPropagation());
-  d.querySelectorAll('button').forEach(b => b.onclick = () => {
-    d.style.display = 'none';
-    const r = b.dataset.r, t = ta.value.replace(/\s+$/, '');
-    if (r === 'suppr' || (r === 'ok' && a && !t)) { if (a) executer({ retirer: [a], ajouter: [] }); return; }
-    if (r !== 'ok' || !t) return;
-    if (a) { const c = copie(a); c.texte = t; c.couleur = reglagesVis.couleur.texte; delete c._b; executer({ retirer: [a], ajouter: [c] }); }
-    else executer({ retirer: [], ajouter: [{ id: nouvelId(), type: 'annot', ordre: prochainOrdre++, fichier: vis.fichier, page, outil: 'texte', x: u, y: v, texte: t, couleur: reglagesVis.couleur.texte, taille: TAILLES_VIS.texte[reglagesVis.taille.texte] }] });
-  });
+  terminerTexteVis();
+  const b = vis.boites[page - 1], L = b.clientWidth;
+  const taille = a ? a.taille : TAILLES_VIS.texte[reglagesVis.taille.texte], couleur = a ? a.couleur : reglagesVis.couleur.texte;
+  const ta = document.createElement('textarea'); ta.className = 'visTexteEdit'; ta.spellcheck = true;
+  ta.value = a ? a.texte : '';
+  texteVis = { page, a, u: a ? a.x : u, v: a ? a.y : v, ta, taille, couleur };
+  b.appendChild(ta);
+  placerTexteVis();
+  ta.addEventListener('input', placerTexteVis);
+  ta.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); terminerTexteVis(false); } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); terminerTexteVis(); } });
+  ta.addEventListener('blur', () => setTimeout(() => { if (texteVis && texteVis.ta === ta && document.activeElement !== ta) terminerTexteVis(); }, 150));
+  ta.addEventListener('pointerdown', e => e.stopPropagation());
+  setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 30);
+  peindrePageVis(page);
+}
+function placerTexteVis() {
+  const t = texteVis; if (!t) return;
+  const L = vis.boites[t.page - 1].clientWidth, px = t.taille * L, ta = t.ta;
+  ctxMesure.font = `${px}px ${POLICE}`;
+  const lignes = ta.value.split('\n'); let l = px * 2;
+  for (const s of lignes) l = Math.max(l, ctxMesure.measureText(s).width + px);
+  // Même position que le texte dessiné ensuite (haut des lettres à y + 0,1·taille ; le navigateur centre la ligne dans l'interligne).
+  Object.assign(ta.style, { left: (t.u * L - 2.5) + 'px', top: (t.v * L + (0.1 - (INTERLIGNE - 1) / 2) * px - 1.5) + 'px', fontSize: px + 'px', lineHeight: INTERLIGNE * px + 'px', color: t.couleur,
+    width: Math.min(l + 4, L * 1.5) + 'px', height: (lignes.length * INTERLIGNE * px) + 'px' });
+}
+function terminerTexteVis(garder = true) {
+  const t = texteVis; if (!t) return;
+  texteVis = null;
+  const texte = t.ta.value.replace(/\s+$/, '');
+  t.ta.remove();
+  if (garder) {
+    if (t.a && !texte) executer({ retirer: [t.a], ajouter: [] });
+    else if (t.a && texte !== t.a.texte) { const c = copie(t.a); c.texte = texte; delete c._b; executer({ retirer: [t.a], ajouter: [c] }); }
+    else if (!t.a && texte) executer({ retirer: [], ajouter: [{ id: nouvelId(), type: 'annot', ordre: prochainOrdre++, fichier: vis.fichier, page: t.page, outil: 'texte', x: t.u, y: t.v, texte, couleur: t.couleur, taille: t.taille }] });
+  }
+  if (vis) peindrePageVis(t.page);
 }
 
 // ---------- Modifier un fichier dans une autre app ----------
