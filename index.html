@@ -2837,6 +2837,26 @@ function estPaume(e) {
 }
 const pos = e => ({ x: e.clientX, y: e.clientY });
 
+// Doigts vraiment posés sur l'écran (vu par toute la page, avant le verrou). Un doigt levé au-dessus de la barre,
+// d'un panneau, ou dont le « levé » a été bloqué par le verrou, restait sinon dans « touches » : le doigt suivant
+// faisait alors un pincement à lui seul (zoom avec un seul doigt).
+const doigtsActifs = new Set();
+function oublierDoigt(id) {
+  if (!touches.has(id)) return;
+  touches.delete(id);
+  if (geste && geste.type === 'pincer' && touches.size < 2) geste = null;
+  else if (geste && geste.type === 'pan' && geste.tactile && geste.id === id) geste = null;
+}
+function oublierTousLesDoigts() {
+  doigtsActifs.clear();
+  if (geste && (geste.type === 'pincer' || (geste.type === 'pan' && geste.tactile))) geste = null;
+  touches.clear();
+}
+window.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') doigtsActifs.add(e.pointerId); }, true);
+for (const t of ['pointerup', 'pointercancel'])
+  window.addEventListener(t, e => { if (e.pointerType !== 'touch') return; doigtsActifs.delete(e.pointerId); const id = e.pointerId; setTimeout(() => oublierDoigt(id), 0); }, true);
+window.addEventListener('blur', oublierTousLesDoigts);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') oublierTousLesDoigts(); });
 canvas.addEventListener('pointerdown', e => {
   e.preventDefault(); arreterAnim();
   if (edition) { terminerEdition(); return; }
@@ -2848,6 +2868,7 @@ canvas.addEventListener('pointerdown', e => {
     if (geste && (geste.type === 'pincer' || (geste.type === 'pan' && touches.has(geste.id)))) { annulerGeste(); touches.clear(); }
   }
   if (e.pointerType === 'touch') {
+    for (const id of [...touches.keys()]) if (!doigtsActifs.has(id)) oublierDoigt(id);   // doigts fantômes
     if (estPaume(e)) return;
     touches.set(e.pointerId, p);
     if (touches.size === 2) { annulerGeste(); geste = { type: 'pincer', ...etatPincement() }; return; }
@@ -5084,7 +5105,8 @@ function basculerDoigts() {
 function basculerVerrou() {
   verrouStylet = !verrouStylet;
   if (verrouStylet && geste && (geste.type === 'pincer' || (geste.type === 'pan' && geste.tactile))) annulerGeste();
-  if (verrouStylet) touches.clear();
+  if (geste && (geste.type === 'pincer' || (geste.type === 'pan' && geste.tactile))) geste = null;
+  touches.clear();      // on repart propre (les doigts encore posés restent connus dans doigtsActifs)
   doigtsVerrou.clear(); passeDoigts = null; clearTimeout(minuteurDoigts);
   majBoutonsTactiles();
   if (verrouStylet) message('🔒 Stylet seul. Pour zoomer ou déplacer : garde 2 doigts posés une demi-seconde, puis bouge-les.', 4000);
@@ -5122,8 +5144,10 @@ function activerPasseDoigts() {
 function bloquerHorsStylet(e) {
   if (!verrouStylet || e.pointerType === 'pen') return;
   if (e.pointerType === 'touch' && e.type.startsWith('pointer')) {
+    const passe = !!passeDoigts && passeDoigts.has(e.pointerId) && e.type !== 'pointerdown';
     suivreDoigtsVerrou(e);
-    if (passeDoigts && (passeDoigts.has(e.pointerId) || e.type === 'pointerup' || e.type === 'pointercancel') && e.type !== 'pointerdown') return;   // les deux doigts du zoom passent
+    if (passe) return;                                                   // les deux doigts du zoom passent (levé compris)
+    if (e.type === 'pointerup' || e.type === 'pointercancel') oublierDoigt(e.pointerId);   // bloqué, mais oublié
   }
   if (!e.pointerType && e.type === 'click' && e.detail === 0) return;      // clavier
   if (e.target && e.target.closest && e.target.closest('#bVerrou, #visVerrou')) return;
