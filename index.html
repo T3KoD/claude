@@ -3990,16 +3990,37 @@ async function verifierConnexionGoogle(retourApp) {
     if (!(await googleJoignable()) || !momentCalme(retourApp)) return;
     if (sale && !lectureSeule) { try { await sauvegarderMaintenant(); } catch (_) {} }
     if (!momentCalme(retourApp)) return;
-    const reprise = { outil: etat.outil, couleur: etat.couleur, epaisseurIdx: etat.epaisseurIdx, tailleTexte: etat.tailleTexte };
-    if (vis && vis.fichier && $('#visionneuse').classList.contains('ouvert'))
-      reprise.vis = { fichier: vis.fichier, nom: $('#visTitre').textContent, pdf: vis.pdf, page: +((($('#visPage').textContent || '').match(/\d+/) || [1])[0]) };
-    try { sessionStorage.setItem('sb_reprise', JSON.stringify(reprise)); sessionStorage.setItem('sb_auto', '1'); } catch (_) {}
-    try { ecrireBrouillon(); ecrireMiroir(); } catch (_) {}
+    garderReprise();
+    try { sessionStorage.setItem('sb_auto', '1'); } catch (_) {}
     seConnecterGoogle(true);
   } finally { setTimeout(() => { reconnexionEnCours = false; }, 15000); }
 }
 setInterval(() => verifierConnexionGoogle(false), 15000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(() => verifierConnexionGoogle(true), 800); });
+// Ce qu'il faut remettre après un rechargement voulu (reconnexion Google, mise à jour de l'app)
+function garderReprise() {
+  const reprise = { outil: etat.outil, couleur: etat.couleur, epaisseurIdx: etat.epaisseurIdx, tailleTexte: etat.tailleTexte };
+  if (vis && vis.fichier && $('#visionneuse').classList.contains('ouvert'))
+    reprise.vis = { fichier: vis.fichier, nom: $('#visTitre').textContent, pdf: vis.pdf, page: +((($('#visPage').textContent || '').match(/\d+/) || [1])[0]) };
+  try { sessionStorage.setItem('sb_reprise', JSON.stringify(reprise)); } catch (_) {}
+  try { ecrireBrouillon(); ecrireMiroir(); } catch (_) {}
+}
+// ---------- Mise à jour automatique de l'app ----------
+// Une app installée (tablette) peut rester ouverte des jours : elle garderait l'ancien code. Le service worker
+// installe la nouvelle version tout de suite (skipWaiting + claim) ; ici on le remarque (controllerchange)
+// et on recharge à un moment calme, après avoir tout enregistré, en revenant au même endroit.
+let majPrete = false;
+async function appliquerMiseAJour() {
+  if (!majPrete || reconnexionEnCours || !momentCalme(false)) return;
+  reconnexionEnCours = true;
+  try {
+    if (sale && !lectureSeule && stockage) { try { await sauvegarderMaintenant(); } catch (_) {} }
+    if (!momentCalme(false)) return;
+    garderReprise();
+    message('⬆ Nouvelle version de l\'app : mise à jour…', 2000);
+    setTimeout(() => location.reload(), 300);
+  } finally { setTimeout(() => { reconnexionEnCours = false; }, 15000); }
+}
 function reprendreApresConnexion() {
   let r = null; try { r = JSON.parse(sessionStorage.getItem('sb_reprise') || 'null'); sessionStorage.removeItem('sb_reprise'); } catch (_) {}
   if (!r) return;
@@ -5187,7 +5208,14 @@ window.addEventListener('touchmove', e => { if (verrouStylet && ![...e.touches].
 
 // ---------- Appli installable (PWA) ----------
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker', err)));
+  const avaitControleur = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (avaitControleur) { majPrete = true; appliquerMiseAJour(); } });
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(reg => {
+    const verifier = () => { try { reg.update(); } catch (_) {} };
+    setInterval(verifier, 20 * 60 * 1000);                       // toutes les 20 min
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') verifier(); });
+    setInterval(appliquerMiseAJour, 15000);
+  }).catch(err => console.warn('Service worker', err)));
 }
 
 /* ------------------------------ Démarrage ------------------------------ */
