@@ -169,7 +169,8 @@ html.sombre #visExporter{color:#74c0fc;border-color:#4dabf7!important}
 #visPage{font-size:14px;color:var(--doux);white-space:nowrap}
 .visZoom{display:flex;align-items:center;gap:2px}
 #visZoom{min-width:52px;text-align:center;font-size:13px;color:var(--doux)}
-#visCorps{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px;display:flex;flex-direction:column;align-items:center;gap:12px}
+#visCorps{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px;display:flex;flex-direction:column;align-items:flex-start;gap:12px}
+#visCorps>*{margin-left:auto;margin-right:auto}   /* centré tant que ça tient ; plus large que l'écran : on peut aller jusqu'aux bords */
 #visCorps img{max-width:none;display:block;margin:auto;border-radius:4px}
 .visPage{position:relative;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.25);flex:none;max-width:none}
 .visPage canvas{display:block;width:100%;height:100%}
@@ -4445,13 +4446,15 @@ function majNumeroVis() {
   for (const b of vis.boites) { const r = b.getBoundingClientRect(); if (r.top <= milieu) n = +b.dataset.page; else break; }
   $('#visPage').textContent = `p. ${n} / ${vis.n}`;
 }
-function zoomVis(f) {
+function zoomVis(f, x, y) {      // x, y : point écran à garder en place (souris) ; sinon le centre de la vue
   if (!vis) return;
   terminerTexteVis();
-  const corps = $('#visCorps'), avant = corps.scrollTop / Math.max(1, corps.scrollHeight);
+  const r = $('#visCorps').getBoundingClientRect();
+  if (x == null) { x = r.left + r.width / 2; y = r.top + r.height / 2; }
+  const a = ancreVis(x, y);
   vis.zoom = borne(f === 0 ? 1 : vis.zoom * f, ZOOM_MIN_VIS, 4);
   appliquerZoomVis();
-  corps.scrollTop = avant * corps.scrollHeight;
+  placerAncreVis(a, x, y);
 }
 function fermerVisionneuse() {
   if (!vis) return;
@@ -4769,21 +4772,39 @@ function finGesteVis(e) {
 }
 // ---------- Pincer pour zoomer (deux doigts) ; Ctrl + molette sur PC ----------
 let pinceVis = null, commencerPincementVis = null, bougerPincementVis = null, finirPincementVis = null;
+// Point d'ancrage pour zoomer : quelle page (ou photo) est sous (x, y) écran, et à quel endroit de celle-ci (fractions).
+function ancreVis(x, y) {
+  if (!vis) return null;
+  let b = vis.img || null;
+  if (!b && vis.boites) {
+    let best = Infinity;
+    for (const c of vis.boites) { const r = c.getBoundingClientRect(); const d = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0; if (d < best) { best = d; b = c; } if (d === 0) break; }
+  }
+  if (!b) return null;
+  const r = b.getBoundingClientRect();
+  return { b, fx: (x - r.left) / (r.width || 1), fy: (y - r.top) / (r.height || 1) };
+}
+function placerAncreVis(a, x, y) {
+  if (!a || !a.b.isConnected) return;
+  const corps = $('#visCorps'), r = a.b.getBoundingClientRect();
+  corps.scrollLeft += r.left + a.fx * r.width - x;
+  corps.scrollTop += r.top + a.fy * r.height - y;
+}
 function initPincementVis() {
   const corps = $('#visCorps');
   const info = t => { const [a, b] = t, r = corps.getBoundingClientRect(); return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, cx: (a.clientX + b.clientX) / 2 - r.left, cy: (a.clientY + b.clientY) / 2 - r.top }; };
   commencerPincementVis = pts => {
     if (!vis || (!vis.boites && !vis.img)) return;
     terminerTexteVis(); if (gesteVis) { const p = gesteVis.page; gesteVis = null; if (p) peindrePageVis(p); }
-    pinceVis = { ...info(pts), z0: vis.zoom, sl: corps.scrollLeft, st: corps.scrollTop, l0: vis.img ? vis.img.offsetWidth : largeurPageVis() };
+    pinceVis = { ...info(pts), z0: vis.zoom, ancre: ancreVis((pts[0].clientX + pts[1].clientX) / 2, (pts[0].clientY + pts[1].clientY) / 2) };
   };
   corps.addEventListener('touchstart', e => {
     if (!vis || (!vis.boites && !vis.img) || e.touches.length !== 2) return;
     if (verrouStylet && !passeDoigts) return;          // verrou : il faut garder les 2 doigts immobiles 0,5 s
     e.preventDefault(); terminerTexteVis();
     if (gesteVis) { const p = gesteVis.page; gesteVis = null; if (p) peindrePageVis(p); }      // le 1er doigt avait commencé un trait : on l'oublie
-    const i = info(e.touches);
-    pinceVis = { ...i, z0: vis.zoom, sl: corps.scrollLeft, st: corps.scrollTop, l0: vis.img ? vis.img.offsetWidth : largeurPageVis() };
+    const i = info(e.touches), t = e.touches;
+    pinceVis = { ...i, z0: vis.zoom, ancre: ancreVis((t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2) };
   }, { passive: false });
   corps.addEventListener('touchmove', e => {
     if (!pinceVis || e.touches.length < 2) return;
@@ -4793,11 +4814,10 @@ function initPincementVis() {
     if (!pinceVis || !vis) return;
     const i = info(pts), g = pinceVis;
     vis.zoom = borne(g.z0 * i.d / g.d, ZOOM_MIN_VIS, 4);
-    let l;
-    if (vis.img) { vis.img.style.width = (vis.zoom * 100) + '%'; l = vis.img.offsetWidth; }
-    else { l = largeurPageVis(); for (const b of vis.boites) { b.style.width = l + 'px'; b.style.height = l * vis.ratio + 'px'; } }
-    const r = l / g.l0;
-    corps.scrollLeft = (g.sl + g.cx) * r - i.cx; corps.scrollTop = (g.st + g.cy) * r - i.cy;
+    if (vis.img) vis.img.style.width = (vis.zoom * 100) + '%';
+    else { const l = largeurPageVis(); for (const b of vis.boites) { b.style.width = l + 'px'; b.style.height = l * vis.ratio + 'px'; } }
+    // l'endroit de la page pris entre les doigts suit le milieu des doigts (zoom + déplacement)
+    placerAncreVis(g.ancre, (pts[0].clientX + pts[1].clientX) / 2, (pts[0].clientY + pts[1].clientY) / 2);
     $('#visZoom').textContent = Math.round(vis.zoom * 100) + ' %';
   };
   finirPincementVis = () => { if (!pinceVis) return; pinceVis = null; const sl = corps.scrollLeft, st = corps.scrollTop; appliquerZoomVis(); corps.scrollLeft = sl; corps.scrollTop = st; };
@@ -4805,7 +4825,7 @@ function initPincementVis() {
   corps.addEventListener('touchend', fin); corps.addEventListener('touchcancel', fin);
   corps.addEventListener('wheel', e => {
     if (!vis || !e.ctrlKey) return;                 // Ctrl + molette (ou pincer sur un pavé tactile)
-    e.preventDefault(); zoomVis(e.deltaY < 0 ? 1.1 : 1 / 1.1);
+    e.preventDefault(); zoomVis(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX, e.clientY);
   }, { passive: false });
 }
 
