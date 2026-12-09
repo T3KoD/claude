@@ -169,7 +169,7 @@ html.sombre #visExporter{color:#74c0fc;border-color:#4dabf7!important}
 #visPage{font-size:14px;color:var(--doux);white-space:nowrap}
 .visZoom{display:flex;align-items:center;gap:2px}
 #visZoom{min-width:52px;text-align:center;font-size:13px;color:var(--doux)}
-#visCorps{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px;display:flex;flex-direction:column;align-items:flex-start;gap:12px}
+#visCorps{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px;display:flex;flex-direction:column;align-items:flex-start;gap:12px;position:relative;overflow-anchor:none}
 #visCorps>*{margin-left:auto;margin-right:auto}   /* centré tant que ça tient ; plus large que l'écran : on peut aller jusqu'aux bords */
 #visCorps img{max-width:none;display:block;margin:auto;border-radius:4px}
 .visPage{position:relative;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.25);flex:none;max-width:none}
@@ -4304,6 +4304,7 @@ function ouvrirVisionneuse({ fichier, nom, page = 1, pdf = false }) {
       const pd = Math.min(Math.max(1, v.pageDepart | 0), v.n);
       if (pd > 1) { const bb = v.boites[pd - 1]; corps.scrollTop += bb.getBoundingClientRect().top - corps.getBoundingClientRect().top - 12; }
       v.observateur = new IntersectionObserver(entrees => {
+        if (pinceVis) return;            // pendant un pincement : redessiné à la fin (rendrePagesVisibles)
         for (const en of entrees) if (en.isIntersecting) rendrePageVis(v, +en.target.dataset.page);
       }, { root: corps, rootMargin: '600px 0px' });
       v.boites.forEach(b => v.observateur.observe(b));
@@ -4434,7 +4435,7 @@ async function allerDestVis(v, dest) {
 // Pages près de l'écran qui n'ont pas encore leur image à la bonne taille (après un zoom, l'IntersectionObserver
 // ne se redéclenche pas pour une page déjà visible) : on les met en file.
 function rendrePagesVisibles() {
-  if (!vis || !vis.boites) return;
+  if (!vis || !vis.boites || pinceVis) return;      // pendant un pincement : on redessinera à la fin
   const l = largeurPageVis();
   vis.boites.forEach((b, j) => { const r = vis.rendus.get(j + 1); if ((!r || Math.abs(r.l - l) > 2) && estVisibleVis(b)) { if (r) vis.rendus.delete(j + 1); rendrePageVis(vis, j + 1); } });
 }
@@ -4785,10 +4786,12 @@ function ancreVis(x, y) {
   return { b, fx: (x - r.left) / (r.width || 1), fy: (y - r.top) / (r.height || 1) };
 }
 function placerAncreVis(a, x, y) {
+  // Position absolue calculée avec offsetLeft/Top (relatifs au contenu de #visCorps, qui est position:relative) :
+  // ne dépend pas du défilement en cours (le navigateur de la tablette peut le bouger de son côté).
   if (!a || !a.b.isConnected) return;
-  const corps = $('#visCorps'), r = a.b.getBoundingClientRect();
-  corps.scrollLeft += r.left + a.fx * r.width - x;
-  corps.scrollTop += r.top + a.fy * r.height - y;
+  const corps = $('#visCorps'), c = corps.getBoundingClientRect();
+  corps.scrollLeft = a.b.offsetLeft + a.fx * a.b.offsetWidth - (x - c.left - corps.clientLeft);
+  corps.scrollTop = a.b.offsetTop + a.fy * a.b.offsetHeight - (y - c.top - corps.clientTop);
 }
 function initPincementVis() {
   const corps = $('#visCorps');
@@ -4806,9 +4809,13 @@ function initPincementVis() {
     const i = info(e.touches), t = e.touches;
     pinceVis = { ...i, z0: vis.zoom, ancre: ancreVis((t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2) };
   }, { passive: false });
+  let ptsEnAttente = null;
   corps.addEventListener('touchmove', e => {
     if (!pinceVis || e.touches.length < 2) return;
-    e.preventDefault(); bougerPincementVis(e.touches);
+    e.preventDefault();
+    const t = e.touches, enAttente = !!ptsEnAttente;
+    ptsEnAttente = [{ clientX: t[0].clientX, clientY: t[0].clientY }, { clientX: t[1].clientX, clientY: t[1].clientY }];
+    if (!enAttente) requestAnimationFrame(() => { const p = ptsEnAttente; ptsEnAttente = null; if (p) bougerPincementVis(p); });
   }, { passive: false });
   bougerPincementVis = pts => {
     if (!pinceVis || !vis) return;
@@ -4820,7 +4827,7 @@ function initPincementVis() {
     placerAncreVis(g.ancre, (pts[0].clientX + pts[1].clientX) / 2, (pts[0].clientY + pts[1].clientY) / 2);
     $('#visZoom').textContent = Math.round(vis.zoom * 100) + ' %';
   };
-  finirPincementVis = () => { if (!pinceVis) return; pinceVis = null; const sl = corps.scrollLeft, st = corps.scrollTop; appliquerZoomVis(); corps.scrollLeft = sl; corps.scrollTop = st; };
+  finirPincementVis = () => { if (!pinceVis) return; if (ptsEnAttente) { bougerPincementVis(ptsEnAttente); ptsEnAttente = null; } pinceVis = null; const sl = corps.scrollLeft, st = corps.scrollTop; appliquerZoomVis(); corps.scrollLeft = sl; corps.scrollTop = st; };
   const fin = e => { if (pinceVis && e.touches.length < 2) finirPincementVis(); };
   corps.addEventListener('touchend', fin); corps.addEventListener('touchcancel', fin);
   corps.addEventListener('wheel', e => {
