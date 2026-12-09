@@ -3940,6 +3940,56 @@ function seConnecterGoogle(silencieux) {
   location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + q;
 }
 
+// ---------- Reconnexion automatique avant que la connexion Google expire ----------
+// Google ne donne qu'une connexion d'1 h à une page web (sans serveur). Pour que ça ne coupe plus en plein travail,
+// on la renouvelle tout seuls ~8 min avant la fin, à un moment calme : tout est enregistré, aller-retour éclair chez
+// Google (prompt=none, sans écran), puis retour au même endroit (vue, outil, couleur, PDF ouvert à la même page).
+const AVANCE_RECONNEXION = 8 * 60 * 1000, CALME_RECONNEXION = 4000;
+let derniereAction = Date.now(), reconnexionEnCours = false;
+for (const t of ['pointerdown', 'pointermove', 'keydown', 'wheel'])
+  window.addEventListener(t, e => { if (t !== 'pointermove' || e.buttons || e.pointerType === 'pen') derniereAction = Date.now(); }, { capture: true, passive: true });
+function momentCalme(retourApp) {
+  if (edition || geste || enreg || edFormule || texteVis || gesteVis || pinceVis || paletteOuverte) return false;
+  if (typeof passeDoigts !== 'undefined' && passeDoigts) return false;
+  const choix = $('#choix'); if (choix && choix.style.display === 'flex') return false;
+  if (document.visibilityState !== 'visible') return false;
+  return retourApp || Date.now() - derniereAction > CALME_RECONNEXION;
+}
+async function verifierConnexionGoogle(retourApp) {
+  if (!MODE_DRIVE || !stockage || !stockage.drive || reconnexionEnCours) return;
+  let compte = null, echec = 0;
+  try { compte = localStorage.getItem('sb_compte'); echec = +(sessionStorage.getItem('sb_echec_auto') || 0); } catch (_) {}
+  if (!compte || Date.now() - echec < 10 * 60 * 1000) return;            // jamais connecté, ou essai raté il y a peu
+  let j = null; try { j = JSON.parse(localStorage.getItem('sb_jeton') || 'null'); } catch (_) {}
+  if (j && j.expire - Date.now() > AVANCE_RECONNEXION) return;          // encore assez de temps
+  if (navigator.onLine === false || !momentCalme(retourApp)) return;
+  reconnexionEnCours = true;
+  try {
+    if (!(await googleJoignable()) || !momentCalme(retourApp)) return;
+    if (sale && !lectureSeule) { try { await sauvegarderMaintenant(); } catch (_) {} }
+    if (!momentCalme(retourApp)) return;
+    const reprise = { outil: etat.outil, couleur: etat.couleur, epaisseurIdx: etat.epaisseurIdx, tailleTexte: etat.tailleTexte };
+    if (vis && vis.fichier && $('#visionneuse').classList.contains('ouvert'))
+      reprise.vis = { fichier: vis.fichier, nom: $('#visTitre').textContent, pdf: vis.pdf, page: +((($('#visPage').textContent || '').match(/\d+/) || [1])[0]) };
+    try { sessionStorage.setItem('sb_reprise', JSON.stringify(reprise)); sessionStorage.setItem('sb_auto', '1'); } catch (_) {}
+    try { ecrireBrouillon(); ecrireMiroir(); } catch (_) {}
+    seConnecterGoogle(true);
+  } finally { setTimeout(() => { reconnexionEnCours = false; }, 15000); }
+}
+setInterval(() => verifierConnexionGoogle(false), 15000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(() => verifierConnexionGoogle(true), 800); });
+function reprendreApresConnexion() {
+  let r = null; try { r = JSON.parse(sessionStorage.getItem('sb_reprise') || 'null'); sessionStorage.removeItem('sb_reprise'); } catch (_) {}
+  if (!r) return;
+  try {
+    if (r.couleur) etat.couleur = r.couleur;
+    if (Number.isInteger(r.epaisseurIdx)) etat.epaisseurIdx = r.epaisseurIdx;
+    if (r.tailleTexte && TAILLES_TEXTE[r.tailleTexte]) etat.tailleTexte = r.tailleTexte;
+    if (r.outil && !lectureSeule) choisirOutil(r.outil); else majBoutons();
+    if (r.vis && r.vis.fichier) ouvrirVisionneuse({ fichier: r.vis.fichier, nom: r.vis.nom, page: r.vis.page, pdf: r.vis.pdf });
+  } catch (err) { console.warn('Reprise après connexion', err); }
+}
+
 // ---------- Appels à l'API Drive ----------
 class ErreurDrive extends Error {}
 const horsLigne = msg => Object.assign(new ErreurDrive(msg || 'Pas de réseau'), { horsLigne: true });
@@ -4134,7 +4184,11 @@ async function demarrageDrive() {
     accueil(`<h1>Second brain</h1><p class="msgErreur">Configuration Google pas encore faite.</p><p>Il manque l'identifiant Google Cloud (étape 6). Claude l'ajoutera dès que tu le lui donnes.</p>`);
     return;
   }
+  let auto = false; try { auto = sessionStorage.getItem('sb_auto') === '1'; sessionStorage.removeItem('sb_auto'); } catch (_) {}
   if (retour && retour.erreur) {
+    // Reconnexion automatique (pendant l'utilisation) ratée : on rouvre le tableau tel quel (copie de l'appareil,
+    // rien n'est perdu) avec « 🔑 Reconnecter Google », et on ne réessaie pas tout seul avant un moment.
+    if (auto) { try { sessionStorage.setItem('sb_echec_auto', String(Date.now())); } catch (_) {} await ouvrirDrive(null); return; }
     // prompt=none a échoué (pas connecté, ou accord à redonner) : on demande normalement.
     if (retour.erreur === 'interaction_required' || retour.erreur === 'login_required' || retour.erreur === 'consent_required') { ecranGoogle(); return; }
     ecranGoogle('Connexion Google refusée ou annulée (' + retour.erreur + ').'); return;
@@ -4224,6 +4278,9 @@ function ouvrirVisionneuse({ fichier, nom, page = 1, pdf = false }) {
         corps.appendChild(b); v.boites.push(b);
       }
       appliquerZoomVis();
+      // Ouvrir à la page demandée (résultat de recherche, page touchée sur le tableau, reprise après connexion)
+      const pd = Math.min(Math.max(1, v.pageDepart | 0), v.n);
+      if (pd > 1) { const bb = v.boites[pd - 1]; corps.scrollTop += bb.getBoundingClientRect().top - corps.getBoundingClientRect().top - 12; }
       v.observateur = new IntersectionObserver(entrees => {
         for (const en of entrees) if (en.isIntersecting) rendrePageVis(v, +en.target.dataset.page);
       }, { root: corps, rootMargin: '600px 0px' });
@@ -5185,6 +5242,7 @@ async function ouvrirStockage(st, nomAffiche, siErreur) {
     $('#accueil').style.display = 'none';
     $('#nomDossier').textContent = nomAffiche;
     demarrerFenetres();
+    reprendreApresConnexion();
     // 3) Fusion des fichiers des autres appareils.
     await verifierAutres();
     if ((change || !texteFichier) && !lectureSeule) { sale = true; sauvegarderMaintenant(); }
