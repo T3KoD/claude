@@ -71,6 +71,7 @@ button.couleur.actif{box-shadow:0 0 0 3px var(--actifBord)}
 #panneauVocal #niveauVocal{display:block;height:100%;width:0;background:#e03131;transition:width .05s}
 #panneauVocal button{height:44px;flex-direction:row;background:#e03131;color:#fff;font-weight:600}
 #panneauVocal button.second{background:var(--second);color:var(--texte);font-weight:400}
+@media (max-width:600px){#panneauVocal{gap:8px;padding:6px 8px;max-width:calc(100vw - 16px)}#panneauVocal>b{display:none}#panneauVocal .jauge{width:44px}#panneauVocal button{min-width:0;padding:0 10px}}
 #panneauSignets{position:fixed;top:calc(var(--basBarre) + 8px);right:8px;bottom:8px;width:350px;z-index:12;display:none;flex-direction:column;gap:8px;background:var(--barre);border:1px solid var(--bord);border-radius:12px;padding:10px;box-shadow:0 2px 10px rgba(0,0,0,.1)}
 #panneauSignets.ouvert{display:flex}
 #panneauSignets .entete{display:flex;align-items:center;justify-content:space-between;font-size:16px;padding-left:4px}
@@ -215,6 +216,15 @@ button.choixCouleur::after{content:'▾';position:absolute;right:-3px;bottom:-5p
 #choixEpaisseur button{flex-direction:column;min-width:62px;height:54px;gap:3px}
 #choixEpaisseur .rond{display:inline-block;border-radius:50%;background:currentColor}
 #choixEpaisseur .lb{font-size:11px}
+/* iPhone : bouton 🎤 pour laisser une note vocale (le reste est en lecture seule) */
+#bVocalIphone,#barreVocalIphone{display:none}
+html.vocauxIphone #bVocalIphone{display:flex;position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:12;width:66px;height:66px;min-width:0;padding:0;border-radius:50%;background:#e03131;color:#fff;font-size:30px;border:3px solid #fff;box-shadow:0 4px 16px rgba(0,0,0,.3)}
+html.vocauxIphone #bVocalIphone:active{transform:scale(.94)}
+html.vocauxIphone.enregistre #bVocalIphone{display:none}
+html.vocauxIphone #barreVocalIphone.ouverte{display:flex;position:fixed;right:12px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:12;gap:6px;padding:5px;background:var(--barre);border:1px solid var(--bord);border-radius:14px;box-shadow:0 3px 12px var(--ombre)}
+#barreVocalIphone button{flex-direction:row;gap:6px;height:44px;padding:0 12px;font-size:15px}
+#barreVocalIphone button.danger{color:#e03131}
+html.vocauxIphone canvas{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 #barreSel{position:fixed;z-index:9;display:none;gap:2px;padding:3px;background:var(--barre);border:1px solid var(--bord);border-radius:12px;box-shadow:0 3px 12px var(--ombre);user-select:none}
 #barreSel button{min-width:46px;height:44px;padding:2px 5px}
 #barreSel button .ic{font-size:18px;height:20px}
@@ -253,6 +263,8 @@ button.choixCouleur::after{content:'▾';position:absolute;right:-3px;bottom:-5p
 <div id="barreBasG" class="barre"><div id="etat">…</div><span id="nomDossier"></span></div>
 <div id="message"></div>
 <div id="barreSel"></div>
+<button type="button" id="bVocalIphone" title="Laisser une note vocale au centre de l'écran">🎤</button>
+<div id="barreVocalIphone"><button type="button" id="bSupprVocalIphone" class="danger">🗑 Supprimer</button><button type="button" id="bOkVocalIphone">✓ OK</button></div>
 <div id="palette"></div>
 <button type="button" id="bRetour" title="Revenir où j'étais avant de suivre le lien">← Retour</button>
 <div id="choix"></div>
@@ -452,7 +464,9 @@ function appliquer(op, inverse) {
   for (const el of a) { el.t = t; supprimes.delete(el.id); inserer(el); }
   diffuserFenetres(r, a, t);
 }
-function executer(op) { if (lectureSeule) return; if (!op.retirer.length && !op.ajouter.length) return; ficheCorbeille(op); appliquer(op, false); enregistrer(op); }
+// iPhone : seules les opérations sur des notes vocales passent (enregistrer, déplacer, supprimer).
+const opVocale = op => op.retirer.concat(op.ajouter).every(el => el.type === 'vocal');
+function executer(op) { if (lectureSeule && !(vocauxIphone && opVocale(op))) return; if (!op.retirer.length && !op.ajouter.length) return; ficheCorbeille(op); appliquer(op, false); enregistrer(op); }
 // Quand une opération retire le dernier élément qui utilise un fichier, on ajoute une fiche « fichierSupprime »
 // (dans la même opération : Ctrl+Z l'enlève aussi). Le fichier lui-même n'est pas effacé.
 function ficheCorbeille(op) {
@@ -468,7 +482,7 @@ function ficheCorbeille(op) {
   }
 }
 function enregistrer(op) {
-  if (lectureSeule) return;
+  if (!peutEcrire) return;
   if (!op.retirer.length && !op.ajouter.length) return;
   pileAnnuler.push(op); if (pileAnnuler.length > 300) pileAnnuler.shift();
   pileRetablir.length = 0; modifie();
@@ -1938,15 +1952,21 @@ function reduireOnde(niv, n) {
 async function demarrerVocal(m) {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { message('⚠ Ce navigateur ne permet pas d\'enregistrer le son.', 6000); return; }
   if (enreg) return;
-  enreg = { prepa: true };
+  enreg = { prepa: true }; majPanneauVocal();
+  let ac = null; try { ac = new AudioContext(); } catch (_) {}   // créé pendant le toucher : sinon l'iPhone le laisse en pause
   let flux;
   try { flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-  catch (err) { enreg = null; message('⚠ Micro refusé ou introuvable (' + err.message + '). Autorise le micro dans la barre d\'adresse.', 7000); return; }
+  catch (err) {
+    enreg = null; majPanneauVocal(); if (ac) ac.close().catch(() => {});
+    message('⚠ Micro refusé ou introuvable (' + err.message + '). ' + (EST_IOS ? 'Autorise le micro : Réglages › Safari (ou l\'app) › Microphone.' : 'Autorise le micro dans la barre d\'adresse.'), 8000); return;
+  }
   const type = TYPES_AUDIO.find(t => MediaRecorder.isTypeSupported(t)) || '';
   const rec = new MediaRecorder(flux, type ? { mimeType: type, audioBitsPerSecond: 64000 } : {});
   const morceaux = [];
   rec.ondataavailable = e => { if (e.data && e.data.size) morceaux.push(e.data); };
-  const ac = new AudioContext(), an = ac.createAnalyser(); an.fftSize = 1024;
+  if (!ac) ac = new AudioContext();
+  if (ac.state === 'suspended') ac.resume().catch(() => {});
+  const an = ac.createAnalyser(); an.fftSize = 1024;
   ac.createMediaStreamSource(flux).connect(an);
   const buf = new Float32Array(an.fftSize);
   enreg = { rec, flux, morceaux, ac, debut: performance.now(), x: m.x, y: m.y, z: cam.z, niveaux: [] };
@@ -1985,6 +2005,7 @@ async function arreterVocal(annuler) {
 }
 function majPanneauVocal() {
   const p = $('#panneauVocal');
+  document.documentElement.classList.toggle('enregistre', !!enreg); majBarreVocalIphone();
   if (!enreg || enreg.prepa) { p.style.display = 'none'; return; }
   p.style.display = 'flex';
   $('#tempsVocal').textContent = fmtDuree((performance.now() - enreg.debut) / 1000);
@@ -2875,7 +2896,7 @@ canvas.addEventListener('pointerdown', e => {
     if (touches.size === 2) { annulerGeste(); geste = { type: 'pincer', ...etatPincement() }; return; }
     if (touches.size > 2 || geste) return;
     try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
-    if (styletVu || !dessinDoigts || etat.outil === 'main') { geste = { type: 'pan', id: e.pointerId, last: p, debut: p, t0: performance.now(), tactile: e.pointerType === 'touch' }; majCurseur(); return; }
+    if (styletVu || !dessinDoigts || etat.outil === 'main') { geste = { type: 'pan', id: e.pointerId, last: p, debut: p, t0: performance.now(), tactile: e.pointerType === 'touch' }; preparerPriseVocal(geste); majCurseur(); return; }
   } else {
     if (geste) return;
     try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
@@ -2888,7 +2909,7 @@ canvas.addEventListener('pointerdown', e => {
     if (d && d.type === 'vocal' && (dansZoneLecture(d, m) || etat.outil === 'vocal')) { basculerLecture(d); return; }
     if (d && d.type === 'vocal' && chercherDansVocal(d, m)) return;
   }
-  if (e.button === 1 || e.button === 2 || espace || etat.outil === 'main') { geste = { type: 'pan', id: e.pointerId, last: p, debut: p, t0: performance.now(), tactile: e.pointerType === 'touch' }; majCurseur(); return; }
+  if (e.button === 1 || e.button === 2 || espace || etat.outil === 'main') { geste = { type: 'pan', id: e.pointerId, last: p, debut: p, t0: performance.now(), tactile: e.pointerType === 'touch' }; if (e.button === 0) preparerPriseVocal(geste); majCurseur(); return; }
   const gommeStylet = e.pointerType === 'pen' && (e.button === 5 || (e.buttons & 32));
   demarrerOutil(gommeStylet ? 'gomme' : etat.outil, e, p);
 });
@@ -3137,11 +3158,56 @@ function finPointeur(e) {
   } else if (g.type === 'cadre' && g.lier && modeLier) {
     finirLiaison(g, pos(e));
   } else if (g.type === 'pan') {
-    majCurseur();
+    majCurseur(); clearTimeout(g.minPrise);
     const q = pos(e);
-    if (e.type === 'pointerup' && g.debut && Math.hypot(q.x - g.debut.x, q.y - g.debut.y) < 10 && performance.now() - g.t0 < 500) toucherElement(g.debut, g.tactile);
+    if (e.type === 'pointerup' && g.debut && Math.hypot(q.x - g.debut.x, q.y - g.debut.y) < 10 && performance.now() - g.t0 < 500) {
+      if (vocauxIphone && selection.size) {   // toucher ailleurs que sur le vocal pris = le lâcher
+        const d = elementSous(versMonde(g.debut.x, g.debut.y), 8 / cam.z, x => x.type === 'vocal');
+        if (!d || !selection.has(d.id)) selection.clear();
+      }
+      toucherElement(g.debut, g.tactile);
+    }
   }
-  demanderRendu();
+  majBarreVocalIphone(); demanderRendu();
+}
+/* iPhone : notes vocales.
+   🎤 = enregistrer au centre de l'écran ; appui long (≈ 0,45 s) sur une bulle = la prendre, puis glisser pour la déplacer ;
+   une bulle prise montre 🗑 Supprimer / ✓ OK. Tout le reste du tableau reste en lecture seule. */
+const DELAI_PRISE_VOCAL = 450;
+function preparerPriseVocal(g) {
+  if (!vocauxIphone) return;
+  const d = elementSous(versMonde(g.debut.x, g.debut.y), 8 / cam.z, x => x.type === 'vocal');
+  if (!d) return;
+  g.minPrise = setTimeout(() => {
+    if (geste !== g || Math.hypot(g.last.x - g.debut.x, g.last.y - g.debut.y) > 10 || !parId.has(d.id)) return;
+    selection = new Set([d.id]);
+    geste = { type: 'deplacer', id: g.id, m0: versMonde(g.last.x, g.last.y), s0: g.last, dx: 0, dy: 0, bouge: false, ids: new Set([d.id]), cible: d, maj: false };
+    deplacement = geste;
+    try { if (navigator.vibrate) navigator.vibrate(15); } catch (_) {}
+    majBarreVocalIphone(); sceneSale = true; demanderRendu();
+  }, DELAI_PRISE_VOCAL);
+}
+function vocalIphoneSelectionne() {
+  const el = selection.size === 1 && parId.get([...selection][0]);
+  return el && el.type === 'vocal' ? el : null;
+}
+function majBarreVocalIphone() {
+  if (!vocauxIphone) return;
+  const b = $('#barreVocalIphone'); if (!b) return;
+  b.classList.toggle('ouverte', !!(vocalIphoneSelectionne() && !geste && !enreg));
+}
+function vocalIphoneIci() {
+  if (!stockage || enreg) return;
+  selection.clear(); majBarreVocalIphone();
+  demarrerVocal(versMonde(W / 2 - TAILLE_VOCAL.l / 2, H / 2));
+}
+async function supprimerVocalIphone() {
+  const el = vocalIphoneSelectionne(); if (!el) return;
+  if (!await confirmer('Supprimer ce vocal ?', `« ${el.nom || 'vocal'} » (${fmtDuree(el.duree)}) sera retiré du tableau. Le fichier reste récupérable dans la corbeille ♻️ sur l'ordinateur ou la tablette.`, '🗑 Supprimer')) return;
+  if (!parId.has(el.id)) return;
+  if (lecture && lecture.id === el.id) arreterLecture();
+  selection.clear(); executer({ retirer: [el], ajouter: [] });
+  majBarreVocalIphone(); message('Vocal supprimé.', 2500);
 }
 canvas.addEventListener('pointerup', finPointeur);
 canvas.addEventListener('pointercancel', finPointeur);
@@ -3453,6 +3519,10 @@ function construireInterface() {
   initTheme();
   $('#bArreterVocal').onclick = () => arreterVocal(false);
   $('#bAnnulerVocal').onclick = () => arreterVocal(true);
+  $('#bVocalIphone').onclick = vocalIphoneIci;
+  $('#bSupprVocalIphone').onclick = supprimerVocalIphone;
+  $('#bOkVocalIphone').onclick = () => { selection.clear(); majBarreVocalIphone(); demanderRendu(); };
+  for (const id of ['#bVocalIphone', '#barreVocalIphone']) $(id).addEventListener('pointerdown', e => e.stopPropagation());
   $('#etat').addEventListener('click', async () => {
     const sy = stockage && stockage.drive ? stockage.etatSync() : null;
     if (sy && sy.reconnexion) { await sauvegarderMaintenant(); seConnecterGoogle(false); return; }
@@ -3463,6 +3533,7 @@ function construireInterface() {
   });
 }
 function majBoutons() {
+  majBarreVocalIphone();
   for (const o of ['selection', 'main', 'crayon', 'gomme', 'texte', 'vocal', 'formule', 'section']) boutons['o_' + o].classList.toggle('actif', etat.outil === o);
   const gomme = etat.outil === 'gomme';
   boutons.gTaille.querySelector('.etiq').textContent = gomme ? 'Taille gomme' : 'Épaisseur';
@@ -3824,7 +3895,7 @@ function planifierCamera() {
 }
 async function sauvegarderMaintenant() {
   clearTimeout(minuterie);
-  if (!stockage || lectureSeule) { sale = false; return; }
+  if (!stockage || !peutEcrire) { sale = false; return; }
   if (!ecrivain) { sale = false; majEtat(); return; }   // une autre fenêtre de cet appareil écrit le fichier
   if (enCours) { encore = true; return; }
   if (!sale) return;
@@ -3834,7 +3905,7 @@ async function sauvegarderMaintenant() {
   try {
     datesVues.set(fichierPropre(), await stockage.ecrire(fichierPropre(), texte));
     erreurSauvegarde = null;
-    if (Date.now() - derniereHorodatee > INTERVALLE_SAUVEGARDE_HORODATEE) await creerSauvegardeHorodatee(texte);
+    if (!lectureSeule && Date.now() - derniereHorodatee > INTERVALLE_SAUVEGARDE_HORODATEE) await creerSauvegardeHorodatee(texte);
   } catch (err) {
     console.error('Erreur de sauvegarde', err);
     erreurSauvegarde = err; sale = true;
@@ -3884,7 +3955,7 @@ function majEtat() {
   el.classList.toggle('attente', !!(sy && (sy.reconnexion || sy.attente)));
   if (sy && sy.reconnexion) { el.textContent = '🔑 Reconnecter Google' + (sy.attente ? ` (${sy.attente} en attente)` : ''); el.title = 'La connexion Google a expiré (elle dure une heure). Tes changements sont gardés sur l\'appareil : touche ici pour te reconnecter et les envoyer.'; }
   else if (sy && sy.attente) { el.textContent = `☁️ Hors ligne · ${sy.attente} en attente`; el.title = 'Tes changements sont gardés sur l\'appareil et seront envoyés dans Google Drive au retour du réseau.'; }
-  else if (sy && lectureSeule) { el.textContent = sy.horsLigne ? '☁️ Hors ligne (copie locale)' : '👁 Lecture seule'; el.title = 'Sur ce téléphone, on consulte le tableau sans le modifier.'; }
+  else if (sy && lectureSeule && !sale && !enCours && !erreurSauvegarde) { el.textContent = sy.horsLigne ? '☁️ Hors ligne (copie locale)' : vocauxIphone ? '👁 Lecture seule · 🎤 vocaux' : '👁 Lecture seule'; el.title = vocauxIphone ? 'Sur ce téléphone, on consulte le tableau ; seules les notes vocales 🎤 peuvent être ajoutées, déplacées (appui long) ou supprimées.' : 'Sur ce téléphone, on consulte le tableau sans le modifier.'; }
   else if (!ecrivain && !erreurSauvegarde) { el.textContent = '🪟 Synchronisé avec l\'autre fenêtre'; el.title = 'Une autre fenêtre de l\'app est ouverte sur cet appareil : les changements passent de l\'une à l\'autre tout de suite, et c\'est elle qui enregistre le fichier.'; }
   else if (erreurSauvegarde) { el.textContent = '⚠ Erreur de sauvegarde — cliquer pour réessayer'; el.title = String(erreurSauvegarde); }
   else if (sale || enCours) { el.textContent = 'Sauvegarde…'; el.title = 'Enregistrement en cours'; }
@@ -3912,7 +3983,7 @@ window.addEventListener('beforeunload', e => {
    - En ligne (GitHub Pages, https) : les données sont lues et écrites
      directement dans le dossier « SecondBrain » de Google Drive (API Drive).
        · Android (tablette) : écrit SEULEMENT tableau-tablette.json.
-       · iPhone : lecture seule (n'écrit rien).
+       · iPhone : lecture seule, sauf les notes vocales 🎤 (écrit tableau-iphone.json).
    - Connexion Google par redirection (OAuth 2.0, jeton d'une heure) : pas de
      fenêtre pop-up, ce qui marche aussi dans une appli installée.
    - Hors ligne : la dernière copie du tableau est gardée sur l'appareil
@@ -3931,6 +4002,11 @@ const EST_ANDROID = /Android/i.test(navigator.userAgent);
 const APPAREIL = params.get('appareil') || (EST_IOS ? 'iphone' : EST_ANDROID ? 'tablette' : 'web');
 const lectureSeule = MODE_DRIVE && (APPAREIL === 'iphone' || params.has('lecture'));
 if (lectureSeule) document.documentElement.classList.add('lecture');
+// iPhone : lecture seule, SAUF les notes vocales (enregistrer, déplacer, supprimer) ; il écrit alors tableau-iphone.json.
+// (?lecture garde l'ancienne lecture seule complète.)
+const vocauxIphone = lectureSeule && APPAREIL === 'iphone' && !params.has('lecture');
+const peutEcrire = !lectureSeule || vocauxIphone;
+if (vocauxIphone) document.documentElement.classList.add('vocauxIphone');
 
 // ---------- Jeton Google (OAuth 2.0 « implicite », par redirection) ----------
 const URL_APP = location.origin + location.pathname;
@@ -3988,7 +4064,7 @@ async function verifierConnexionGoogle(retourApp) {
   reconnexionEnCours = true;
   try {
     if (!(await googleJoignable()) || !momentCalme(retourApp)) return;
-    if (sale && !lectureSeule) { try { await sauvegarderMaintenant(); } catch (_) {} }
+    if (sale && peutEcrire) { try { await sauvegarderMaintenant(); } catch (_) {} }
     if (!momentCalme(retourApp)) return;
     garderReprise();
     try { sessionStorage.setItem('sb_auto', '1'); } catch (_) {}
@@ -4014,7 +4090,7 @@ async function appliquerMiseAJour() {
   if (!majPrete || reconnexionEnCours || !momentCalme(false)) return;
   reconnexionEnCours = true;
   try {
-    if (sale && !lectureSeule && stockage) { try { await sauvegarderMaintenant(); } catch (_) {} }
+    if (sale && peutEcrire && stockage) { try { await sauvegarderMaintenant(); } catch (_) {} }
     if (!momentCalme(false)) return;
     garderReprise();
     message('⬆ Nouvelle version de l\'app : mise à jour…', 2000);
@@ -4127,7 +4203,7 @@ function stockageDrive(racineId, nomDossier) {
       ok(); return { texte, date: dateDrive(meta) };
     },
     async ecrire(chemin, contenu) {
-      if (lectureSeule) throw new ErreurDrive('Lecture seule');
+      if (!peutEcrire) throw new ErreurDrive('Lecture seule');
       if (contenu instanceof Blob && bd) bdEcrire('blob:' + chemin, contenu).catch(() => {});   // gardé aussi sur l'appareil
       if (!attente.includes(chemin)) {
         try { const d = await envoyer(chemin, contenu); ok(); return d; }
@@ -4187,7 +4263,7 @@ function stockageDrive(racineId, nomDossier) {
       if (!r.ok && r.status !== 404) throw new Error('Drive a refusé la suppression (' + r.status + ')');
       fichiersId.delete(chemin);
     },
-    async creerDossier(nom) { if (!lectureSeule) await idDossier(nom, true); },
+    async creerDossier(nom) { if (peutEcrire) await idDossier(nom, true); },
     async idFichier(chemin) { try { return await trouver(chemin); } catch (err) { throw noter(err); } }
   };
   return st;
@@ -5281,8 +5357,8 @@ async function ouvrirStockage(st, nomAffiche, siErreur) {
       try { fichiers = (await st.lister('', RE_TABLEAUX)).sort((a, b) => ordre(a.nom) - ordre(b.nom)); }
       catch (err) { if (!sansDrive(err)) throw err; horsReseau = true; }
     }
-    if (lectureSeule) fichiers = fichiers.filter(f => f.nom !== nomPropre);
-    for (const nom of [...new Set([...(lectureSeule ? [] : [nomPropre]), ...fichiers.map(f => f.nom)])]) {
+    if (!peutEcrire) fichiers = fichiers.filter(f => f.nom !== nomPropre);
+    for (const nom of [...new Set([...(peutEcrire ? [nomPropre] : []), ...fichiers.map(f => f.nom)])]) {
       if (horsReseau) break;
       let r; try { r = await st.lire(nom); } catch (err) { if (!sansDrive(err)) throw err; horsReseau = true; break; }
       if (!r) continue;
@@ -5308,7 +5384,7 @@ async function ouvrirStockage(st, nomAffiche, siErreur) {
     if (brouillon && brouillon.idTableau === idTableau) { try { change = fusionner(JSON.parse(brouillon.json)); } catch (_) {} }
     // En ligne : le fichier lu dans Drive peut être plus vieux que ce que cet appareil a fait hors ligne
     // (encore en file d'attente, et gardé dans la copie locale « miroir »). On fusionne les deux.
-    if (st.drive && !horsReseau && !lectureSeule) {
+    if (st.drive && !horsReseau && peutEcrire) {
       const locaux = [];
       try { const m = bd ? await bdLire('miroir').catch(() => null) : null; if (m && m.idTableau === idTableau) locaux.push(m.json); } catch (_) {}
       try { for (const a of await st.enAttente(RE_TABLEAUX)) locaux.push(typeof a.contenu === 'string' ? a.contenu : await a.contenu.text()); } catch (_) {}
@@ -5324,7 +5400,7 @@ async function ouvrirStockage(st, nomAffiche, siErreur) {
     reprendreApresConnexion();
     // 3) Fusion des fichiers des autres appareils.
     await verifierAutres();
-    if ((change || !texteFichier) && !lectureSeule) { sale = true; sauvegarderMaintenant(); }
+    if (peutEcrire && (change || (!texteFichier && !lectureSeule))) { sale = true; sauvegarderMaintenant(); }
     ecrireMiroir();
     if (st.drive) { synchroniser(); setTimeout(() => traiterPartages().catch(err => console.warn(err)), 300); }
     majEtat(); majBoutons(); sceneSale = true; demanderRendu();
