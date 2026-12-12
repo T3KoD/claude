@@ -513,7 +513,8 @@ function elementsSelectionnes() { return [...selection].map(id => parId.get(id))
 
 /* ----------------------------- Rendu ------------------------------ */
 const canvas = $('#scene'), ctx = canvas.getContext('2d');
-const cache = document.createElement('canvas'), cctx = cache.getContext('2d');
+let cache = document.createElement('canvas'), cctx = cache.getContext('2d');
+let cache2 = document.createElement('canvas'), cctx2 = cache2.getContext('2d');   // image en préparation (dessin en plusieurs fois)
 /* Trait en cours : ses morceaux terminés sont ajoutés au fur et à mesure à l'image de la scène (cache),
    au lieu de redessiner tout le trait à chaque image. Seul le dernier bout (qui change encore) est
    redessiné à chaque image, sur la surcouche. */
@@ -525,7 +526,7 @@ let souris = null;        // position du pointeur (pour le cercle de gomme)
 function demanderRendu() { if (!renduDemande) { renduDemande = true; requestAnimationFrame(rendre); } }
 function redimensionner() {
   dpr = window.devicePixelRatio || 1; W = innerWidth; H = innerHeight;
-  for (const c of [canvas, cache]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+  for (const c of [canvas, cache, cache2]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
   canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
   sceneSale = true; demanderRendu();
 }
@@ -533,33 +534,63 @@ const ecranX = x => (x - cam.x) * cam.z + W / 2;
 const ecranY = y => (y - cam.y) * cam.z + H / 2;
 const versMonde = (sx, sy) => ({ x: cam.x + (sx - W / 2) / cam.z, y: cam.y + (sy - H / 2) / cam.z });
 
-/* Glisser / zoomer : pendant le geste, on ne redessine pas toute la scène à chaque image. On fait
-   glisser (et grandir ou rétrécir) l'image déjà dessinée, et la scène est redessinée en entier dès
-   que le geste s'arrête un instant, quand il se termine, ou quand l'image ne couvre plus assez l'écran. */
-let camCache = null, vueSale = false, minuterieVue = 0, dernierWheel = 0;
+/* Glisser / zoomer sans à-coups. Quand seule la vue change (glisser, pincer, molette) ou qu'une image,
+   une page de PDF ou une formule finit de charger, on ne redessine pas toute la scène d'un coup (ce qui
+   peut prendre des centaines de ms sur un gros tableau et figer l'écran). On montre l'image déjà
+   dessinée, décalée et mise à l'échelle, pendant que la nouvelle se prépare dans une deuxième image,
+   quelques ms à chaque image d'écran ; quand elle est prête, elle remplace l'ancienne.
+   sceneSale = redessiner tout de suite (contenu modifié) ; vueSale = l'image peut se refaire en douce. */
+let camCache = null, vueSale = false, dernierWheel = 0, travailScene = null, dernierMvt = 0, minuterieVue = 0;
+const BUDGET_SCENE = 7;      // ms de dessin par image d'écran
 const gesteVue = () => (geste && (geste.type === 'pan' || geste.type === 'pincer')) || performance.now() - dernierWheel < 200;
-function apercuVue() {
-  if (!camCache || !gesteVue() || exportEnCours) return false;
+function scenePerimee() { vueSale = true; demanderRendu(); }
+// Pendant un geste, on ne refait l'image que si le geste marque une pause, ou si l'ancienne image
+// devient trop floue (zoom ×1,6) ou laisse trop de vide (moins de 70 % de l'écran couvert).
+function refaireVueMaintenant() {
+  if (!gesteVue() || performance.now() - dernierMvt > 150) return true;
   const k = cam.z / camCache.z;
-  if (k > 1.6 || k < 0.6) return false;                       // trop flou ou trop de vide : on redessine
+  if (k > 1.6 || k < 0.6) return true;
   const ox = W / 2 - (W / 2) * k + (camCache.x - cam.x) * cam.z, oy = H / 2 - (H / 2) * k + (camCache.y - cam.y) * cam.z;
   const x0 = Math.max(0, ox), y0 = Math.max(0, oy), x1 = Math.min(W, ox + W * k), y1 = Math.min(H, oy + H * k);
-  if (x1 <= x0 || y1 <= y0 || (x1 - x0) * (y1 - y0) < 0.7 * W * H) return false;   // plus de 30 % de l'écran vide
+  return x1 <= x0 || y1 <= y0 || (x1 - x0) * (y1 - y0) < 0.7 * W * H;
+}
+function apercuVue() {
+  const k = cam.z / camCache.z;
+  const ox = W / 2 - (W / 2) * k + (camCache.x - cam.x) * cam.z, oy = H / 2 - (H / 2) * k + (camCache.y - cam.y) * cam.z;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = T.fond; ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(cache, ox * dpr, oy * dpr, cache.width * k, cache.height * k);
-  clearTimeout(minuterieVue);
-  minuterieVue = setTimeout(() => { if (vueSale) { sceneSale = true; demanderRendu(); } }, 140);
+}
+// Avance la préparation de la nouvelle image ; true quand elle est prête (elle devient alors « cache »).
+function avancerScene() {
+  if (!travailScene) { travailScene = { cam: { ...cam }, pages: new Set(), gen: corpsScene(cctx2) }; vueSale = false; }
+  const t = travailScene, fin = performance.now() + BUDGET_SCENE;
+  const vraieCam = cam, vraiesPages = pagesVisibles;
+  cam = t.cam; pagesVisibles = t.pages;
+  let fini = false;
+  try { do { fini = t.gen.next().done; } while (!fini && performance.now() < fin); }
+  finally { cam = vraieCam; pagesVisibles = fini ? t.pages : vraiesPages; }
+  if (!fini) return false;
+  travailScene = null;
+  [cache, cache2] = [cache2, cache]; [cctx, cctx2] = [cctx2, cctx];
+  camCache = t.cam;
+  if (cam.x !== t.cam.x || cam.y !== t.cam.y || cam.z !== t.cam.z) vueSale = true;   // la vue a encore bougé entre-temps
   return true;
 }
 function rendre() {
   renduDemande = false;
-  if (vueSale && !sceneSale && !apercuVue()) sceneSale = true;
-  const rapide = vueSale && !sceneSale;
+  // Trait en cours, export, ou rien encore dessiné : il faut l'image exacte, tout de suite.
+  if ((vueSale || travailScene) && (!camCache || exportEnCours || (geste && (geste.type === 'trait' || geste.type === 'gomme')))) sceneSale = true;
+  if (sceneSale) travailScene = null;
   const refaite = sceneSale;
   if (sceneSale) { dessinerScene(cctx); sceneSale = false; vueSale = false; }
+  let pret = true;
+  if (travailScene || (vueSale && refaireVueMaintenant())) pret = avancerScene() && !vueSale;
+  else if (vueSale) { clearTimeout(minuterieVue); minuterieVue = setTimeout(demanderRendu, 160); pret = true; }
   peindreTraitLive(refaite);
-  if (!rapide) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(cache, 0, 0); }
+  const aJour = camCache && cam.x === camCache.x && cam.y === camCache.y && cam.z === camCache.z;
+  if (aJour) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(cache, 0, 0); } else apercuVue();
+  if (!pret || travailScene) demanderRendu();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   dessinerSurcouche(ctx);
   dessinerSurbrillance(ctx);
@@ -594,13 +625,17 @@ function dessinerGrille(c) {
 
 let debutScene = 0;     // moment du dernier dessin de la scène : ce qui y a servi reste en mémoire
 function dessinerScene(c) {
-  debutScene = performance.now();
+  const g = corpsScene(c); while (!g.next().done);
   if (c === cctx) camCache = { x: cam.x, y: cam.y, z: cam.z };
+}
+// Le dessin de la scène, découpable : il s'arrête (yield) tous les quelques éléments.
+function* corpsScene(c) {
+  debutScene = performance.now();
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.fillStyle = exportEnCours ? '#ffffff' : T.fond; c.fillRect(0, 0, c.canvas.width, c.canvas.height);
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (!exportEnCours) dessinerGrille(c);
-  pagesVisibles = new Set();
+  pagesVisibles.clear();
   const v = versMonde(0, 0), v2 = versMonde(W, H);
   for (const el of elements) if (el.type === 'section') {     // les sections d'abord, sous tout le reste
     let dx = 0, dy = 0, s = el;
@@ -608,6 +643,7 @@ function dessinerScene(c) {
     else if (deplacement && deplacement.ids.has(el.id)) { dx = deplacement.dx; dy = deplacement.dy; }
     dessinerSection(c, s, dx, dy);
   }
+  let n = 0;
   for (const el of elements) {
     if (el.type === 'section') continue;
     if (edition && el.id === edition.id) continue;
@@ -623,11 +659,14 @@ function dessinerScene(c) {
     if (el.type === 'trait') dessinerTrait(c, el, dx, dy);
     else if (el.type === 'texte') dessinerTexte(c, el, dx, dy);
     else if (estMedia(el)) dessinerMedia(c, el, dx, dy);
+    if (++n % 24 === 0) yield;
   }
   nettoyerCachePages();
 }
 
 const facteurPression = p => 0.3 + 1.4 * p;
+// Épaisseur arrondie (pas de 0,25 px sous 4 px, puis de 6 %) : permet de regrouper les morceaux d'un trait.
+const epaisseurArrondie = w => w < 4 ? Math.max(0.5, Math.round(w * 4) / 4) : Math.pow(1.06, Math.round(Math.log(w) / 0.05827));
 /* Trait vu de très près. Dessiner tout le trait avec une épaisseur de millions de pixels gèle le
    navigateur ; on ne dessine donc que les morceaux qui touchent l'écran, et quand l'épaisseur
    dépasse de loin l'écran, on remplit directement la partie de l'écran couverte par le trait. */
@@ -715,13 +754,18 @@ function dessinerTrait(c, el, dx, dy) {
     }
     c.stroke();
   } else {
+    // Les morceaux qui se suivent avec (presque) la même épaisseur sont tracés d'un seul coup :
+    // beaucoup moins d'appels au dessin qu'un morceau à la fois (même rendu à l'œil).
+    let cur = -1;
     for (let j = 0; j < m; j++) {
       const x = X(idx[j]), y = Y(idx[j]);
       const sx = j === 0 ? x : (X(idx[j - 1]) + x) / 2, sy = j === 0 ? y : (Y(idx[j - 1]) + y) / 2;
       const ex = j === m - 1 ? x : (x + X(idx[j + 1])) / 2, ey = j === m - 1 ? y : (y + Y(idx[j + 1])) / 2;
-      c.lineWidth = Math.max(lw * facteurPression(pts[idx[j] * st + 2]), 0.5);
-      c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(x, y, ex, ey); c.stroke();
+      const w = epaisseurArrondie(lw * facteurPression(pts[idx[j] * st + 2]));
+      if (w !== cur) { if (cur >= 0) c.stroke(); c.lineWidth = cur = w; c.beginPath(); c.moveTo(sx, sy); }
+      c.quadraticCurveTo(x, y, ex, ey);
     }
+    c.stroke();
   }
 }
 
@@ -964,7 +1008,10 @@ function chargerScript(src) {
 function chargerPdfjs() {
   if (!promessePdfjs) promessePdfjs = (async () => {
     await chargerScript('lib/pdf.min.js');
-    await chargerScript('lib/pdf.worker.min.js');   // « faux worker » : fonctionne sans serveur
+    // En ligne : vrai worker (le PDF est lu en arrière-plan, l'écran ne fige pas).
+    // Copie du PC ouverte en file:// : « faux worker », qui fonctionne sans serveur.
+    if (/^https?:$/.test(location.protocol) && window.Worker) window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
+    else await chargerScript('lib/pdf.worker.min.js');
     return window.pdfjsLib;
   })();
   return promessePdfjs;
@@ -981,7 +1028,7 @@ async function ouvrirPdf(fichier, blob) {
       ent.doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false }).promise;
       ent.etat = 'ok'; ent.vu = performance.now();
     } catch (err) { ent.etat = 'erreur'; ent.msg = err.message; console.warn(err); }
-    sceneSale = true; demanderRendu();
+    scenePerimee();
     return ent;
   })();
   return ent.promesse;
@@ -1005,7 +1052,7 @@ async function chargerImage(fichier, blob) {
     ent.msg = /heic|heif/i.test(fichier) ? 'format HEIC non lu par le navigateur' : err.message;
     console.warn(err);
   }
-  sceneSale = true; demanderRendu();
+  scenePerimee();
   return ent;
 }
 
@@ -1054,6 +1101,7 @@ async function traiterRendus() {
   if (renduPdfActif) return;
   renduPdfActif = true;
   while (attenteRendu.size) {
+    while (gesteVue()) await new Promise(r => setTimeout(r, 120));   // pas de rendu de page pendant qu'on glisse ou zoome
     let choix = null;
     for (const [k, t] of attenteRendu) { if (pagesVisibles.has(t.cle)) { choix = k; break; } }
     if (!choix) { attenteRendu.clear(); break; }   // plus rien de visible : on oublie
@@ -1080,7 +1128,7 @@ async function traiterRendus() {
       const p = cachePages.get(t.cle) || {}; cachePages.set(t.cle, p);
       if (t.type === 'entier' && p.entier) liberer(p.entier.c); else if (t.type !== 'entier' && p.tuile) liberer(p.tuile.c);
       if (t.type === 'entier') p.entier = { c, l: c.width }; else p.tuile = { c, r: t.r, ppn: t.ppn };
-      sceneSale = true; demanderRendu();
+      scenePerimee();
     } catch (err) { console.warn('Rendu PDF', err); }
   }
   renduPdfActif = false;
@@ -2463,7 +2511,7 @@ function formuleEnCache(latex, couleur) {
       ent.svg = svg; ent.vb = r.vb;
       ent.img = await imageSvg(svg); ent.etat = 'ok';
     } catch (err) { ent.etat = 'erreur'; ent.msg = traduireErreur(err.message); }
-    sceneSale = true; demanderRendu();
+    scenePerimee();
   })();
   return ent;
 }
@@ -2494,7 +2542,7 @@ async function tuileFormule(ent, r, ppn) {
   c.getContext('2d').drawImage(img, 0, 0, pw, ph);
   if (ent.tuile) liberer(ent.tuile.c);
   ent.tuile = { c, r, ppn }; ent.tuileDemandee = null;
-  sceneSale = true; demanderRendu();
+  scenePerimee();
 }
 function dessinerFormule(c, el, sx0, sy0, sw, sh) {
   if (sw < 3 && sh < 3) { c.fillStyle = encre(el.couleur); c.globalAlpha = 0.3; c.fillRect(sx0, sy0, Math.max(sw, 0.5), Math.max(sh, 0.5)); c.globalAlpha = 1; return; }
@@ -2920,7 +2968,7 @@ function construireEtape5() {
 }
 
 /* ------------------------------ Vue ------------------------------ */
-function vueModifiee() { if (gesteVue()) vueSale = true; else sceneSale = true; demanderRendu(); planifierCamera(); }
+function vueModifiee() { vueSale = true; dernierMvt = performance.now(); demanderRendu(); planifierCamera(); }
 function zoomerAutour(sx, sy, f) {
   const avant = versMonde(sx, sy);
   cam.z = borne(cam.z * f, ZOOM_MIN, ZOOM_MAX);
