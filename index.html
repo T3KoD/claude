@@ -498,12 +498,26 @@ function retablir() {
   appliquer(op, false); pileAnnuler.push(op); nettoyerSelection(); modifie();
 }
 function nettoyerSelection() { for (const id of [...selection]) if (!parId.has(id)) selection.delete(id); }
-function modifie() { dernierModif = Date.now(); sceneSale = true; demanderRendu(); planifierSauvegarde(); majBoutons(); majSignets(); }
+function modifie() { dernierModif = Date.now(); sceneSale = true; demanderRendu(); planifierSauvegarde(); majBoutons(); majSignetsSiChange(); }
+// Le panneau Sections n'est reconstruit que si une section ou un signet a changé (pas à chaque trait).
+let cleSignets = '';
+function majSignetsSiChange() {
+  if (!panneauOuvert()) { cleSignets = ''; return; }
+  let cle = signetsM.size + ':';
+  for (const el of elements) if (el.type === 'section') cle += el.id + '@' + el.t + ',';
+  for (const sg of signetsM.values()) cle += sg.id + '@' + sg.t + ',';
+  if (cle === cleSignets) return;
+  cleSignets = cle; majSignets();
+}
 function elementsSelectionnes() { return [...selection].map(id => parId.get(id)).filter(Boolean); }
 
 /* ----------------------------- Rendu ------------------------------ */
 const canvas = $('#scene'), ctx = canvas.getContext('2d');
 const cache = document.createElement('canvas'), cctx = cache.getContext('2d');
+/* Trait en cours : ses morceaux terminés sont ajoutés au fur et à mesure à l'image de la scène (cache),
+   au lieu de redessiner tout le trait à chaque image. Seul le dernier bout (qui change encore) est
+   redessiné à chaque image, sur la surcouche. */
+let liveCle = '', liveFait = 0, livePts = null;
 let W = 0, H = 0, dpr = 1, sceneSale = true, renduDemande = false;
 let deplacement = null;   // déplacement en cours (aperçu) : {dx, dy}
 let souris = null;        // position du pointeur (pour le cercle de gomme)
@@ -521,7 +535,9 @@ const versMonde = (sx, sy) => ({ x: cam.x + (sx - W / 2) / cam.z, y: cam.y + (sy
 
 function rendre() {
   renduDemande = false;
+  const refaite = sceneSale;
   if (sceneSale) { dessinerScene(cctx); sceneSale = false; }
+  peindreTraitLive(refaite);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(cache, 0, 0);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -531,8 +547,10 @@ function rendre() {
   majBarreSel();
   dessinerCarte();
   if (vis && vis.boites && vis.versionPeinte !== annotsVersion) peindreTousVis();
-  $('#zoomTexte .lb').textContent = formatZoom(cam.z);
+  const zt = formatZoom(cam.z);
+  if (zt !== zoomAffiche) { zoomAffiche = zt; $('#zoomTexte .lb').textContent = zt; }
 }
+let zoomAffiche = '';
 
 function dessinerGrille(c) {
   const s = Math.pow(10, Math.ceil(Math.log10(24 / cam.z)));  // pas monde
@@ -705,9 +723,61 @@ function dessinerTexte(c, el, dx, dy) {
   }
 }
 
+// Un morceau j du trait (de mi(j−1, j) à mi(j, j+1), contrôle au point j) : même tracé que dessinerTrait.
+function morceauTrait(c, el, j, bx, by, k, lw) {
+  const pts = el.points, st = el.pression ? 3 : 2, n = pts.length / st;
+  const X = i => bx + pts[i * st] * k, Y = i => by + pts[i * st + 1] * k;
+  const x = X(j), y = Y(j);
+  const sx = j === 0 ? x : (X(j - 1) + x) / 2, sy = j === 0 ? y : (Y(j - 1) + y) / 2;
+  const ex = j === n - 1 ? x : (x + X(j + 1)) / 2, ey = j === n - 1 ? y : (y + Y(j + 1)) / 2;
+  c.lineWidth = el.pression ? Math.max(lw * facteurPression(pts[j * st + 2]), 0.5) : lw;
+  c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(x, y, ex, ey); c.stroke();
+  return { ex, ey };
+}
+function repereTrait(el) {
+  const z = cam.z;
+  return { bx: (el.x - cam.x) * z + W / 2, by: (el.y - cam.y) * z + H / 2, k: el.echelle * z, lw: Math.max(el.epaisseur * z, 0.5) };
+}
+const cleTraitLive = el => el.id + '|' + cam.x + '|' + cam.y + '|' + cam.z + '|' + W + '|' + H + '|' + dpr + '|' + sombre;
+// Ajoute à l'image de la scène les morceaux du trait en cours terminés depuis la dernière image.
+// Si la scène vient d'être redessinée (ou la vue a changé, ou le trait est devenu une forme droite), on repart du début.
+function peindreTraitLive(sceneRefaite) {
+  const g = geste && geste.type === 'trait' ? geste : null;
+  if (!g) { liveCle = ''; livePts = null; liveFait = 0; return; }
+  const el = g.el, cle = cleTraitLive(el);
+  if (cle !== liveCle || livePts !== el.points || sceneRefaite) {
+    if (liveFait > 0 && !sceneRefaite) dessinerScene(cctx);     // l'ancien tracé est dans l'image : on la refait sans lui
+    liveCle = cle; livePts = el.points; liveFait = 0;
+  }
+  const n = el.points.length / (el.pression ? 3 : 2);
+  if (n >= 2 && liveFait < n - 1) peindreMorceauxLive(el, n - 1);
+}
+function peindreMorceauxLive(el, jusqua) {
+  const { bx, by, k, lw } = repereTrait(el);
+  cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cctx.strokeStyle = encre(el.couleur); cctx.lineCap = 'round'; cctx.lineJoin = 'round';
+  for (; liveFait < jusqua; liveFait++) morceauTrait(cctx, el, liveFait, bx, by, k, lw);
+}
+// Le dernier morceau (il change à chaque nouveau point), plus la position prévue du stylet (moins de retard à l'écran).
+function dessinerBoutTrait(c, g) {
+  const el = g.el, st = el.pression ? 3 : 2, pts = el.points, n = pts.length / st;
+  const { bx, by, k, lw } = repereTrait(el);
+  c.save(); c.strokeStyle = c.fillStyle = encre(el.couleur); c.lineCap = 'round'; c.lineJoin = 'round';
+  if (n === 1 && !g.prevu) {
+    const f = el.pression ? facteurPression(pts[2]) : 1;
+    c.beginPath(); c.arc(bx + pts[0] * k, by + pts[1] * k, lw * f / 2, 0, Math.PI * 2); c.fill();
+  } else {
+    const { ex, ey } = morceauTrait(c, el, n - 1, bx, by, k, lw);
+    if (g.prevu && !g.forme) {
+      const px = bx + g.prevu.x * k, py = by + g.prevu.y * k;
+      if (Math.hypot(px - ex, py - ey) < 40) { c.beginPath(); c.moveTo(ex, ey); c.lineTo(px, py); c.stroke(); }
+    }
+  }
+  c.restore();
+}
 function dessinerSurcouche(c) {
   dessinerEnregistrement(c);
-  if (geste && geste.type === 'trait') dessinerTrait(c, geste.el, 0, 0);
+  if (geste && geste.type === 'trait') dessinerBoutTrait(c, geste);
   // Sélection
   if (selection.size) {
     const dx = deplacement ? deplacement.dx : 0, dy = deplacement ? deplacement.dy : 0;
@@ -2703,9 +2773,8 @@ function bornesContenu() {
 const COULEUR_CARTE = { texte: '#495057', formule: '#7048e8', image: '#74c0fc', pdf: '#ced4da', document: '#adb5bd', vocal: '#ff8787', lien: '#4dabf7' };
 function dessinerCarte() {
   if (!carteOuverte()) return;
-  if (!carteCtx || carteC.width !== Math.round(CARTE_L * dpr)) { carteC.width = Math.round(CARTE_L * dpr); carteC.height = Math.round(CARTE_H * dpr); carteCtx = carteC.getContext('2d'); }
+  if (!carteCtx || carteC.width !== Math.round(CARTE_L * dpr)) { carteC.width = Math.round(CARTE_L * dpr); carteC.height = Math.round(CARTE_H * dpr); carteCtx = carteC.getContext('2d'); carteDessinee = ''; }
   const c = carteCtx, cw = CARTE_L, ch = CARTE_H;
-  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = T.surface; c.fillRect(0, 0, cw, ch);
   const v0 = versMonde(0, 0), v1 = versMonde(W, H), bc = bornesContenu();
   let vue = carteGel;
   if (!vue) {
@@ -2716,6 +2785,19 @@ function dessinerCarte() {
   }
   carteC._vue = vue;
   const X = x => (x - vue.cx) * vue.s + cw / 2, Y = y => (y - vue.cy) * vue.s + ch / 2;
+  // Rien n'a changé (pendant qu'on dessine, par exemple) : on garde l'image telle quelle.
+  const cleFond = carteCle + '|' + vue.cx + '|' + vue.cy + '|' + vue.s + '|' + sombre + '|' + dpr, cleTout = cleFond + '|' + v0.x + '|' + v0.y + '|' + v1.x + '|' + v1.y;
+  if (cleTout === carteDessinee) return;
+  carteDessinee = cleTout;
+  // Le contenu (une passe sur tous les éléments) est gardé à part : seul le cadre de la vue est redessiné quand on se déplace.
+  if (!carteFond || carteFond.width !== carteC.width) { carteFond = document.createElement('canvas'); carteFond.width = carteC.width; carteFond.height = carteC.height; carteFondCle = ''; }
+  if (carteFondCle !== cleFond) { carteFondCle = cleFond; dessinerFondCarte(carteFond.getContext('2d'), X, Y, vue, cw, ch); }
+  c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(carteFond, 0, 0); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  dessinerVueCarte(c, X, Y, v0, v1, vue, cw, ch);
+}
+let carteFond = null, carteFondCle = '', carteDessinee = '';
+function dessinerFondCarte(c, X, Y, vue, cw, ch) {
+  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = T.surface; c.fillRect(0, 0, cw, ch);
   if (!elements.length) { c.font = '12px ' + POLICE; c.fillStyle = '#adb5bd'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Tableau vide', cw / 2, ch / 2); c.textAlign = 'start'; }
   for (const el of elements) {
     const b = el._b, x = X(b.x0), y = Y(b.y0), w = Math.max((b.x1 - b.x0) * vue.s, 1), h = Math.max((b.y1 - b.y0) * vue.s, 1);
@@ -2727,6 +2809,8 @@ function dessinerCarte() {
   }
   c.globalAlpha = 1;
   for (const sg of signetsM.values()) { c.fillStyle = '#1971c2'; c.beginPath(); c.arc(X(sg.x), Y(sg.y), 2.5, 0, Math.PI * 2); c.fill(); }
+}
+function dessinerVueCarte(c, X, Y, v0, v1, vue, cw, ch) {
   // La vue actuelle
   const x0 = X(v0.x), y0 = Y(v0.y), w = (v1.x - v0.x) * vue.s, h = (v1.y - v0.y) * vue.s;
   c.strokeStyle = '#e8590c'; c.lineWidth = 1.5;
@@ -3006,6 +3090,8 @@ canvas.addEventListener('pointermove', e => {
       }
       const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
       for (const ce of (evs.length ? evs : [e])) ajouterPoint(ce.clientX, ce.clientY, ce.pressure, false);
+      const pr = e.getPredictedEvents ? e.getPredictedEvents() : [];
+      if (pr.length) { const q = pr[pr.length - 1]; g.prevu = { x: g.lx + (q.clientX - g.sx0 - g.lx) * 0.55, y: g.ly + (q.clientY - g.sy0 - g.ly) * 0.55 }; } else g.prevu = null;
       demanderRendu(); break;
     }
     case 'gomme': {
@@ -3131,7 +3217,14 @@ function finPointeur(e) {
     if (e.type === 'pointerup' && !g.forme) ajouterPoint(e.clientX, e.clientY, e.pressure || 0.5, true, g);
     g.el.ordre = prochainOrdre++;
     calculerBoite(g.el);
+    // L'image de la scène contient déjà le trait (sauf son dernier bout) : si rien d'autre n'a changé, on la complète
+    // au lieu de tout redessiner (le nouveau trait est le dernier, au-dessus de tout).
+    const complet = !sceneSale && liveCle === cleTraitLive(g.el) && livePts === g.el.points && liveFait > 0;
     executer({ retirer: [], ajouter: [g.el] });
+    if (complet && sceneSale && parId.get(g.el.id) === g.el && elements[elements.length - 1] === g.el) {
+      peindreMorceauxLive(g.el, g.el.points.length / (g.el.pression ? 3 : 2)); sceneSale = false;
+    }
+    liveCle = ''; livePts = null; liveFait = 0;
   } else if (g.type === 'gomme') {
     enregistrer(g.op); if (!g.op.retirer.length) demanderRendu();
   } else if (g.type === 'deplacer') {
@@ -3888,17 +3981,24 @@ let minuterie = null, sale = false, enCours = false, encore = false, erreurSauve
 let derniereHorodatee = 0, minuterieCamera = null;
 const datesVues = new Map();   // nom de fichier → date de dernière lecture/écriture
 
-function planifierSauvegarde() { sale = true; majEtat(); clearTimeout(minuterie); minuterie = setTimeout(sauvegarderMaintenant, 1000); }
+function planifierSauvegarde() { if (!sale) debutSale = Date.now(); sale = true; majEtat(); clearTimeout(minuterie); minuterie = setTimeout(sauvegarderAuto, 1000); }
+const sauvegarderAuto = () => sauvegarderMaintenant(false);
+// Pendant qu'on écrit au stylet, la sauvegarde (mise en texte de tout le tableau + envoi) attend une pause,
+// pour ne pas couper un trait ; jamais plus de 20 s.
+let debutSale = 0;
+const PAUSE_SAUVEGARDE = 1500, ATTENTE_MAX_SAUVEGARDE = 20000;
+function ecritEnCeMoment() { return (geste && (geste.type === 'trait' || geste.type === 'gomme')) || performance.now() - dernierStylet < PAUSE_SAUVEGARDE; }
 function planifierCamera() {
   clearTimeout(minuterieCamera);
   minuterieCamera = setTimeout(() => { if (bd && idTableau) bdEcrire('camera', { idTableau, x: cam.x, y: cam.y, z: cam.z }).catch(() => {}); }, 400);
 }
-async function sauvegarderMaintenant() {
+async function sauvegarderMaintenant(force = true) {
   clearTimeout(minuterie);
   if (!stockage || !peutEcrire) { sale = false; return; }
   if (!ecrivain) { sale = false; majEtat(); return; }   // une autre fenêtre de cet appareil écrit le fichier
   if (enCours) { encore = true; return; }
   if (!sale) return;
+  if (!force && ecritEnCeMoment() && Date.now() - debutSale < ATTENTE_MAX_SAUVEGARDE && !document.hidden) { clearTimeout(minuterie); minuterie = setTimeout(sauvegarderAuto, 700); return; }
   enCours = true; sale = false; majEtat();
   const texte = serialiser();
   ecrireMiroir(texte);        // copie sur l'appareil d'abord : rien ne se perd si le réseau traîne ou si l'app est fermée
