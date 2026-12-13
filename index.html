@@ -398,7 +398,7 @@ function nouvelId() {
   const a = new Uint8Array(8); crypto.getRandomValues(a);
   return Array.from(a, b => b.toString(16).padStart(2, '0')).join('');
 }
-function copie(el) { const c = Object.assign({}, el); delete c._b; delete c._l; return c; }
+function copie(el) { const c = Object.assign({}, el); delete c._b; delete c._l; delete c._r; return c; }
 function distSeg2(px, py, ax, ay, bx, by) {
   const vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy;
   let t = l2 > 0 ? ((px - ax) * vx + (py - ay) * vy) / l2 : 0;
@@ -436,6 +436,41 @@ function calculerBoite(el) {
     el._l = lignes;
     el._b = { x0: el.x, y0: el.y, x1: el.x + l * el.taille, y1: el.y + lignes.length * INTERLIGNE * el.taille };
   }
+  // Élément tourné (v47) : _r = sa boîte non tournée, _b = la boîte qui englobe la boîte tournée autour de son centre.
+  delete el._r;
+  if (el.angle && el._b && el.type !== 'trait' && el.type !== 'section') {
+    const r = el._b, cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2, hw = (r.x1 - r.x0) / 2, hh = (r.y1 - r.y0) / 2;
+    const co = Math.abs(Math.cos(el.angle)), si = Math.abs(Math.sin(el.angle)), ex = hw * co + hh * si, ey = hw * si + hh * co;
+    el._r = r; el._b = { x0: cx - ex, y0: cy - ey, x1: cx + ex, y1: cy + ey };
+  }
+}
+/* ---------- Rotation (v47) ----------
+   Traits : leurs points sont tournés (rien de neuf dans le fichier). Textes, formules, photos, pages, documents, vocaux,
+   boutons-signets : propriété « angle » (radians) autour de leur centre. Sections : jamais tournées (cadres droits),
+   seul leur centre tourne avec le reste. */
+function versLocal(el, m) {            // point du monde ramené dans le repère non tourné de l'élément
+  if (!el._r) return m;
+  const r = el._r, cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2, co = Math.cos(el.angle), si = Math.sin(el.angle);
+  const u = m.x - cx, v = m.y - cy;
+  return { x: cx + u * co + v * si, y: cy - u * si + v * co };
+}
+function tournerEl(el, px, py, a) {
+  const c = copie(el), co = Math.cos(a), si = Math.sin(a);
+  const rot = (x, y) => ({ x: px + (x - px) * co - (y - py) * si, y: py + (x - px) * si + (y - py) * co });
+  if (el.type === 'trait') {
+    const o = rot(el.x, el.y), st = el.pression ? 3 : 2, p = el.points.slice();
+    for (let i = 0; i < p.length; i += st) { const x = p[i], y = p[i + 1]; p[i] = arrondi(x * co - y * si); p[i + 1] = arrondi(x * si + y * co); }
+    c.x = o.x; c.y = o.y; c.points = p;
+  } else {
+    const b = el._r || el._b, cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, o = rot(cx, cy);
+    c.x = el.x + o.x - cx; c.y = el.y + o.y - cy;
+    if (el.type !== 'section') {
+      let n = (el.angle || 0) + a;
+      n = Math.atan2(Math.sin(n), Math.cos(n));
+      if (Math.abs(n) < 1e-6) delete c.angle; else c.angle = n;
+    }
+  }
+  calculerBoite(c); return c;
 }
 
 /* ----------------------- Modèle + Annuler ------------------------- */
@@ -644,7 +679,7 @@ function* corpsScene(c) {
   // Les sections d'abord, sous tout le reste. À l'export : ni cadres, ni fonds, ni titres de sections, seulement le contenu.
   if (!exportEnCours) for (const el of elements) if (el.type === 'section') {
     let dx = 0, dy = 0, s = el;
-    if (geste && (geste.type === 'redim' || geste.type === 'redimSection') && geste.apercus && geste.apercus.has(el.id)) s = geste.apercus.get(el.id);
+    if (geste && (geste.type === 'redim' || geste.type === 'redimSection' || geste.type === 'tourner') && geste.apercus && geste.apercus.has(el.id)) s = geste.apercus.get(el.id);
     else if (deplacement && deplacement.ids.has(el.id)) { dx = deplacement.dx; dy = deplacement.dy; }
     dessinerSection(c, s, dx, dy);
   }
@@ -654,19 +689,34 @@ function* corpsScene(c) {
     if (edition && el.id === edition.id) continue;
     let dx = 0, dy = 0;
     if (deplacement && deplacement.ids.has(el.id)) { dx = deplacement.dx; dy = deplacement.dy; }
-    if (geste && geste.type === 'redim' && geste.apercus.has(el.id)) {      // aperçu pendant qu'on change la taille
-      const a = geste.apercus.get(el.id);
-      if (a.type === 'trait') dessinerTrait(c, a, 0, 0); else if (a.type === 'texte') dessinerTexte(c, a, 0, 0); else if (estMedia(a)) dessinerMedia(c, a, 0, 0);
+    if (geste && (geste.type === 'redim' || geste.type === 'tourner') && geste.apercus.has(el.id)) {      // aperçu pendant qu'on change la taille
+      dessinerEl(c, geste.apercus.get(el.id), 0, 0);
       continue;
     }
     const b = el._b;
     if (b.x1 + dx < v.x || b.x0 + dx > v2.x || b.y1 + dy < v.y || b.y0 + dy > v2.y) continue; // hors écran
-    if (el.type === 'trait') dessinerTrait(c, el, dx, dy);
-    else if (el.type === 'texte') dessinerTexte(c, el, dx, dy);
-    else if (estMedia(el)) dessinerMedia(c, el, dx, dy);
+    dessinerEl(c, el, dx, dy);
     if (++n % 24 === 0) yield;
   }
   nettoyerCachePages();
+}
+// Dessine un élément ; s'il est tourné, le dessin se fait dans son repère tourné autour de son centre.
+let clipVue = null;        // partie de l'écran visible, vue dans le repère de l'élément tourné (null = l'écran)
+function dessinerEl(c, el, dx, dy) {
+  const f = el.type === 'trait' ? dessinerTrait : el.type === 'texte' ? dessinerTexte : estMedia(el) ? dessinerMedia : null;
+  if (!f) return;
+  if (!el._r) { f(c, el, dx, dy); return; }
+  const r = el._r, z = cam.z, a = el.angle;
+  const sx = ((r.x0 + r.x1) / 2 - cam.x + dx) * z + W / 2, sy = ((r.y0 + r.y1) / 2 - cam.y + dy) * z + H / 2;
+  const co = Math.cos(a), si = Math.sin(a);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [px, py] of [[0, 0], [W, 0], [0, H], [W, H]]) {
+    const u = px - sx, v = py - sy, lx = sx + u * co + v * si, ly = sy - u * si + v * co;
+    if (lx < x0) x0 = lx; if (lx > x1) x1 = lx; if (ly < y0) y0 = ly; if (ly > y1) y1 = ly;
+  }
+  c.save(); c.translate(sx, sy); c.rotate(a); c.translate(-sx, -sy);
+  clipVue = { x0, y0, x1, y1 };
+  try { f(c, el, dx, dy); } finally { clipVue = null; c.restore(); }
 }
 
 const facteurPression = p => 0.3 + 1.4 * p;
@@ -795,7 +845,7 @@ function dessinerTexte(c, el, dx, dy) {
   const base = DECALAGE_BASE();
   for (let i = 0; i < el._l.length; i++) {
     const y = sy + (i * INTERLIGNE + base) * t;
-    if (y + t < 0 || y - 2 * t > H) continue;
+    if (y + t < (clipVue ? clipVue.y0 : 0) || y - 2 * t > (clipVue ? clipVue.y1 : H)) continue;
     c.fillText(el._l[i], sx, y);
   }
 }
@@ -861,12 +911,21 @@ function dessinerSurcouche(c) {
     const dx = deplacement ? deplacement.dx : 0, dy = deplacement ? deplacement.dy : 0;
     c.save(); c.strokeStyle = '#1971c2'; c.lineWidth = 1.2; c.setLineDash([5, 4]);
     let tot = null, nb = 0;
-    const apercus = geste && (geste.type === 'redim' || geste.type === 'redimSection') ? geste.apercus : null;
+    const apercus = geste && (geste.type === 'redim' || geste.type === 'redimSection' || geste.type === 'tourner') ? geste.apercus : null;
     for (const id of selection) {
       const el = (apercus && apercus.get(id)) || parId.get(id); if (!el || !el._b) continue;
       const b = el._b;
       tot = tot ? { x0: Math.min(tot.x0, b.x0), y0: Math.min(tot.y0, b.y0), x1: Math.max(tot.x1, b.x1), y1: Math.max(tot.y1, b.y1) } : { ...b };
       if (++nb > 400) continue;
+      if (el._r) {                    // élément tourné : son cadre tourné
+        const r = el._r, cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2, co = Math.cos(el.angle), si = Math.sin(el.angle), m = 3 / cam.z;
+        c.beginPath();
+        [[r.x0 - m, r.y0 - m], [r.x1 + m, r.y0 - m], [r.x1 + m, r.y1 + m], [r.x0 - m, r.y1 + m]].forEach(([x, y], i) => {
+          const u = x - cx, v = y - cy, X = ecranX(cx + u * co - v * si + dx), Y = ecranY(cy + u * si + v * co + dy);
+          i ? c.lineTo(X, Y) : c.moveTo(X, Y);
+        });
+        c.closePath(); c.stroke(); continue;
+      }
       const x0 = ecranX(b.x0 + dx) - 3, y0 = ecranY(b.y0 + dy) - 3, x1 = ecranX(b.x1 + dx) + 3, y1 = ecranY(b.y1 + dy) + 3;
       if (x1 < 0 || y1 < 0 || x0 > W || y0 > H) continue;
       c.strokeRect(x0, y0, x1 - x0, y1 - y0);
@@ -882,6 +941,28 @@ function dessinerSurcouche(c) {
       c.setLineDash([]); c.fillStyle = T.surface; c.strokeStyle = '#1971c2'; c.lineWidth = 2;
       c.fillRect(hx - 8, hy - 8, 16, 16); c.strokeRect(hx - 8, hy - 8, 16, 16);
       c.beginPath(); c.moveTo(hx - 4, hy + 4); c.lineTo(hx + 4, hy - 4); c.moveTo(hx, hy + 4); c.lineTo(hx + 4, hy); c.stroke();
+      // Poignée de rotation (coin en bas à gauche) : faire tourner tout ce qui est sélectionné.
+      if (!(selection.size === 1 && parId.get([...selection][0]).type === 'section')) {
+        const t = geste && geste.type === 'tourner' ? geste : null;
+        const rx = t ? t.s.x : ecranX(tot.x0) - DECALAGE_POIGNEE, ry = t ? t.s.y : ecranY(tot.y1) + DECALAGE_POIGNEE;
+        if (t) {                        // pendant la rotation : rayon depuis le centre et angle affiché
+          const ox = ecranX(t.c.x), oy = ecranY(t.c.y);
+          c.setLineDash([4, 4]); c.lineWidth = 1.2; c.beginPath(); c.moveTo(ox, oy); c.lineTo(rx, ry); c.stroke(); c.setLineDash([]);
+          c.beginPath(); c.arc(ox, oy, 3, 0, Math.PI * 2); c.fillStyle = '#1971c2'; c.fill();
+          let deg = Math.round(t.a * 180 / Math.PI); if (deg > 180) deg -= 360; if (deg <= -180) deg += 360;
+          const txt = (deg > 0 ? '+' : '') + deg + '°';
+          c.font = '600 13px ' + POLICE; c.textBaseline = 'middle';
+          const tw = c.measureText(txt).width + 12;
+          c.fillStyle = '#1971c2'; rectArrondi(c, rx + 16, ry - 24, tw, 20, 6); c.fill();
+          c.fillStyle = '#fff'; c.fillText(txt, rx + 22, ry - 14);
+          c.lineWidth = 2;
+        }
+        c.fillStyle = T.surface; c.strokeStyle = '#1971c2';
+        c.beginPath(); c.arc(rx, ry, 9, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.beginPath(); c.arc(rx, ry, 4.5, -Math.PI * 0.85, Math.PI * 0.55); c.stroke();
+        const ax = rx + 4.5 * Math.cos(Math.PI * 0.55), ay = ry + 4.5 * Math.sin(Math.PI * 0.55);
+        c.beginPath(); c.moveTo(ax - 3.5, ay - 0.5); c.lineTo(ax, ay); c.lineTo(ax + 0.5, ay - 3.5); c.stroke();
+      }
     }
     c.restore();
   }
@@ -927,6 +1008,7 @@ function elementSous(m, tol, filtre) {
     if (filtre && !filtre(el)) continue;
     if (m.x < b.x0 - tol || m.x > b.x1 + tol || m.y < b.y0 - tol || m.y > b.y1 + tol) continue;
     if (el.type === 'section') { if (toucheSection(el, m, tol)) return el; continue; }
+    if (el._r) { const q = versLocal(el, m), r = el._r; if (q.x < r.x0 - tol || q.x > r.x1 + tol || q.y < r.y0 - tol || q.y > r.y1 + tol) continue; }
     if (el.type !== 'trait' || toucheTrait(el, m, tol)) return el;
   }
   return null;
@@ -1192,7 +1274,8 @@ function dessinerMedia(c, el, dx, dy) {
   const z = cam.z;
   const sx0 = ((el.x - cam.x) + dx) * z + W / 2, sy0 = ((el.y - cam.y) + dy) * z + H / 2;
   const sw = el.largeur * z, sh = el.hauteur * z;
-  const cx0 = Math.max(0, sx0), cy0 = Math.max(0, sy0), cx1 = Math.min(W, sx0 + sw), cy1 = Math.min(H, sy0 + sh);
+  const V = clipVue || { x0: 0, y0: 0, x1: W, y1: H };
+  const cx0 = Math.max(V.x0, sx0), cy0 = Math.max(V.y0, sy0), cx1 = Math.min(V.x1, sx0 + sw), cy1 = Math.min(V.y1, sy0 + sh);
   if (cx1 <= cx0 || cy1 <= cy0) return;
   if (sw < 2 && sh < 2) { c.fillStyle = '#ced4da'; c.fillRect(sx0, sy0, Math.max(sw, 1), Math.max(sh, 1)); return; }
   if (el.type === 'image') {
@@ -1386,6 +1469,13 @@ function dansSelection(p) {
   const b = etendueSelection(); if (!b) return false;
   const x = ecranX(b.x0) - 8, y = ecranY(b.y0) - 8, x1 = ecranX(b.x1) + 8, y1 = ecranY(b.y1) + 8;
   return p.x >= x && p.x <= x1 && p.y >= y && p.y <= y1;
+}
+function surPoigneeRot(p, large) {
+  if (lectureSeule || !selection.size) return null;
+  if (selection.size === 1 && (parId.get([...selection][0]) || {}).type === 'section') return null;
+  const b = etendueSelection(); if (!b) return null;
+  const r = large ? 22 : 13;
+  return Math.hypot(p.x - ecranX(b.x0) + DECALAGE_POIGNEE, p.y - ecranY(b.y1) - DECALAGE_POIGNEE) <= r ? b : null;
 }
 function surPoignee(p, large) {
   if (lectureSeule) return null;
@@ -1848,7 +1938,7 @@ function majBarreSel() {
   bs.style.display = 'flex';
   const w = bs.offsetWidth, h = bs.offsetHeight, haut = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--basBarre')) || 60;
   let x = (ecranX(b.x0) + ecranX(b.x1)) / 2 - w / 2, y = ecranY(b.y0) - h - 14;
-  if (y < haut + 4) y = ecranY(b.y1) + 22;
+  if (y < haut + 4) y = ecranY(b.y1) + 30;
   x = borne(x, 6, W - w - 6); y = borne(y, haut + 4, H - h - 6);
   const e = Math.round(x) + ',' + Math.round(y);
   if (e !== barreSelEtat) { bs.style.left = Math.round(x) + 'px'; bs.style.top = Math.round(y) + 'px'; barreSelEtat = e; }
@@ -1943,7 +2033,7 @@ const FORMATS = { doc: ['Word', '📘', '#2b579a'], docx: ['Word', '📘', '#2b5
   mp4: ['Vidéo', '🎬', '#495057'], mov: ['Vidéo', '🎬', '#495057'], mp3: ['Audio', '🎵', '#495057'], m4a: ['Audio', '🎵', '#495057'] };
 const infoFormat = el => FORMATS[el.format] || [(el.format || 'Fichier').toUpperCase(), '📄', '#495057'];
 const tailleLisible = o => !o ? '' : o < 1024 ? o + ' o' : o < 1048576 ? Math.round(o / 1024) + ' Ko' : (o / 1048576).toFixed(1).replace('.', ',') + ' Mo';
-function dansZoneOuvrir(el, m) { return el.type === 'document' && m.y >= el.y + el.hauteur * (1 - PART_BANDE); }
+function dansZoneOuvrir(el, m) { return el.type === 'document' && versLocal(el, m).y >= el.y + el.hauteur * (1 - PART_BANDE); }
 function dessinerDocument(c, el, sx0, sy0, sw, sh) {
   if (sw < 24) { c.fillStyle = T.bordDoux; c.fillRect(sx0, sy0, Math.max(sw, 1), Math.max(sh, 1)); return; }
   const r = Math.min(14, sw * 0.05), bande = sh * PART_BANDE;
@@ -1978,7 +2068,7 @@ function dessinerDocument(c, el, sx0, sy0, sw, sh) {
       const img = p.entier.c, k = Math.min(zw / img.width, zh / img.height);
       const w = img.width * k, h = img.height * k, x = zx + (zw - w) / 2;
       c.strokeStyle = T.bordDoux; c.lineWidth = 1; c.strokeRect(x, zy, w, h);
-      dessinerPortion(c, img, REGION_ENTIERE, x, zy, w, h, Math.max(0, x), Math.max(0, zy), Math.min(W, x + w), Math.min(H, zy + h));
+      dessinerPortion(c, img, REGION_ENTIERE, x, zy, w, h, Math.max(clipVue ? clipVue.x0 : 0, x), Math.max(clipVue ? clipVue.y0 : 0, zy), Math.min(clipVue ? clipVue.x1 : W, x + w), Math.min(clipVue ? clipVue.y1 : H, zy + h));
       apercu = true;
     }
   }
@@ -2186,9 +2276,10 @@ function arreterLecture() {
   lecture.audio.pause(); URL.revokeObjectURL(lecture.url); lecture = null; sceneSale = true; demanderRendu();
 }
 // Zones de la bulle : bouton ▶ à gauche, forme d'onde au milieu (clic = aller à ce moment pendant la lecture).
-const dansZoneLecture = (el, m) => el.type === 'vocal' && m.x <= el.x + el.hauteur;
+const dansZoneLecture = (el, m) => el.type === 'vocal' && versLocal(el, m).x <= el.x + el.hauteur;
 function chercherDansVocal(el, m) {
   if (!lecture || lecture.id !== el.id) return false;
+  m = versLocal(el, m);
   const x0 = el.x + el.hauteur, x1 = el.x + el.largeur - el.hauteur * 2.4;
   const f = (m.x - x0) / (x1 - x0); if (f < 0 || f > 1) return false;
   try { lecture.audio.currentTime = f * el.duree; } catch (_) {}
@@ -2571,7 +2662,8 @@ function dessinerFormule(c, el, sx0, sy0, sw, sh) {
   }
   const besoin = sw * dpr;
   if (besoin <= 4096) { c.drawImage(niveauFormule(ent, Math.max(64, Math.pow(2, Math.ceil(Math.log2(Math.max(besoin, 1)))))), sx0, sy0, sw, sh); return; }
-  const cx0 = Math.max(0, sx0), cy0 = Math.max(0, sy0), cx1 = Math.min(W, sx0 + sw), cy1 = Math.min(H, sy0 + sh);
+  const V = clipVue || { x0: 0, y0: 0, x1: W, y1: H };
+  const cx0 = Math.max(V.x0, sx0), cy0 = Math.max(V.y0, sy0), cx1 = Math.min(V.x1, sx0 + sw), cy1 = Math.min(V.y1, sy0 + sh);
   const vis = { x: (cx0 - sx0) / sw, y: (cy0 - sy0) / sh, w: (cx1 - cx0) / sw, h: (cy1 - cy0) / sh };
   const t = ent.tuile;
   const couvre = t && t.r.x <= vis.x + 1e-12 && t.r.y <= vis.y + 1e-12 && t.r.x + t.r.w >= vis.x + vis.w - 1e-12 && t.r.y + t.r.h >= vis.y + vis.h - 1e-12;
@@ -3062,7 +3154,9 @@ canvas.addEventListener('pointerdown', e => {
     if (touches.size === 2) { annulerGeste(); geste = { type: 'pincer', ...etatPincement() }; return; }
     if (touches.size > 2 || geste) return;
     try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
-    if (styletVu || !dessinDoigts || etat.outil === 'main') { geste = { type: 'pan', id: e.pointerId, last: p, debut: p, t0: performance.now(), tactile: e.pointerType === 'touch' }; preparerPriseVocal(geste); majCurseur(); return; }
+    // Au doigt, les poignées de la sélection (tourner, taille) restent utilisables même quand le doigt déplace la vue.
+    const poigneeDoigt = etat.outil === 'selection' && !modeLier && (surPoigneeRot(p, true) || surPoignee(p, true));
+    if (!poigneeDoigt && (styletVu || !dessinDoigts || etat.outil === 'main')) { geste = { type: 'pan', id: e.pointerId, last: p, debut: p, t0: performance.now(), tactile: e.pointerType === 'touch' }; preparerPriseVocal(geste); majCurseur(); return; }
   } else {
     if (geste) return;
     try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
@@ -3125,6 +3219,14 @@ function demarrerOutil(outil, e, p) {
     geste = { type: 'nouvelleSection', id: e.pointerId, m0: m, m1: m, s0: p }; demanderRendu();
   } else if (outil === 'selection') {
     if (modeLier) { selection = new Set(); geste = { type: 'cadre', lier: true, id: e.pointerId, m0: m, m1: m, s0: p, base: new Set() }; demanderRendu(); return; }
+    const pr = surPoigneeRot(p, e.pointerType !== 'mouse');
+    if (pr) {
+      const c = { x: (pr.x0 + pr.x1) / 2, y: (pr.y0 + pr.y1) / 2 };
+      const seul = selection.size === 1 ? parId.get([...selection][0]) : null;
+      geste = { type: 'tourner', id: e.pointerId, c, a0: Math.atan2(m.y - c.y, m.x - c.x), a: 0, base: seul && seul.angle || 0,
+                s: p, ids: idsADeplacer(), apercus: new Map() };
+      sceneSale = true; demanderRendu(); return;
+    }
     const pg = surPoignee(p, e.pointerType !== 'mouse');
     if (pg) {
       const seule = selection.size === 1 && parId.get([...selection][0]);
@@ -3163,6 +3265,7 @@ canvas.addEventListener('pointermove', e => {
     if (etat.outil === 'selection' && dansSelection(p)) canvas.style.cursor = 'move';
     if (badgesAffiches.some(b => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h)) canvas.style.cursor = 'pointer';
     if (etat.outil === 'selection' && surPoignee(p, false)) canvas.style.cursor = 'nwse-resize';
+    if (etat.outil === 'selection' && surPoigneeRot(p, false)) canvas.style.cursor = 'grab';
   }
   if (!geste) return;
   if (geste.type === 'pincer') { majPincement(); return; }
@@ -3202,6 +3305,19 @@ canvas.addEventListener('pointermove', e => {
       g.k = Math.max(Math.max(kx, ky), kmin);
       g.apercus = new Map();
       for (const id of g.ids) { const el = parId.get(id); if (el) g.apercus.set(id, echelonner(el, b.x0, b.y0, g.k)); }
+      sceneSale = true; demanderRendu(); break;
+    }
+    case 'tourner': {
+      const g = geste, m = versMonde(p.x, p.y);
+      g.s = p;
+      let a = Math.atan2(m.y - g.c.y, m.x - g.c.x) - g.a0;
+      // Aimant : l'angle final (celui de l'élément seul, sinon la rotation) s'accroche aux multiples de 15° (Maj : toujours),
+      // et aux angles droits à ±4° près.
+      const pas = Math.PI / 12, tot = g.base + a, proche = Math.round(tot / pas) * pas;
+      if (e.shiftKey || (Math.abs(tot - proche) < 4 * Math.PI / 180 && Math.round(proche / pas) % 6 === 0)) a = proche - g.base;
+      g.a = a;
+      g.apercus = new Map();
+      for (const id of g.ids) { const el = parId.get(id); if (el) g.apercus.set(id, tournerEl(el, g.c.x, g.c.y, a)); }
       sceneSale = true; demanderRendu(); break;
     }
     case 'nouvelleSection': geste.m1 = versMonde(p.x, p.y); demanderRendu(); break;
@@ -3323,6 +3439,7 @@ function finPointeur(e) {
       const apres = avant.map(el => {
         const c = copie(el); c.x += g.dx; c.y += g.dy;
         c._b = { x0: el._b.x0 + g.dx, y0: el._b.y0 + g.dy, x1: el._b.x1 + g.dx, y1: el._b.y1 + g.dy };
+        if (el._r) c._r = { x0: el._r.x0 + g.dx, y0: el._r.y0 + g.dy, x1: el._r.x1 + g.dx, y1: el._r.y1 + g.dy };
         if (el._l) c._l = el._l; return c;
       });
       executer({ retirer: avant, ajouter: apres });
@@ -3330,6 +3447,10 @@ function finPointeur(e) {
       sceneSale = true; demanderRendu();
       if (g.cible && g.cible.type === 'lien' && !g.maj) allerVersSignet(g.cible.signet);   // simple clic sur un bouton-signet
     }
+  } else if (g.type === 'tourner') {
+    const a = Math.atan2(Math.sin(g.a), Math.cos(g.a));
+    if (g.apercus.size && Math.abs(a) > 1e-4) executer({ retirer: [...g.apercus.keys()].map(id => parId.get(id)).filter(Boolean), ajouter: [...g.apercus.values()] });
+    else sceneSale = true;
   } else if (g.type === 'redim' || g.type === 'redimSection') {
     if (g.apercus && g.apercus.size && Math.abs(g.k - 1) > 1e-4) executer({ retirer: [...g.apercus.keys()].map(id => parId.get(id)).filter(Boolean), ajouter: [...g.apercus.values()] });
     else sceneSale = true;
@@ -3401,7 +3522,7 @@ function annulerGeste() {
   if (!geste) return;
   const g = geste; geste = null;
   if (g.type === 'gomme') enregistrer(g.op);
-  if (g.type === 'deplacer' || g.type === 'redim' || g.type === 'redimSection') { deplacement = null; sceneSale = true; }
+  if (g.type === 'deplacer' || g.type === 'redim' || g.type === 'redimSection' || g.type === 'tourner') { deplacement = null; sceneSale = true; }
   demanderRendu();
 }
 function etatPincement() {
@@ -3449,6 +3570,11 @@ function nouveauTexte(m) {
 function ouvrirEditeur(base) {
   if (lectureSeule) return;
   edition = { id: base.id, x: base.x, y: base.y, taille: base.taille, couleur: base.couleur, texte: base.texte };
+  const o = base.id && parId.get(base.id);
+  if (o && o._r) {                     // texte tourné : on l'écrit tourné, son coin haut-gauche ne bouge pas
+    const r = o._r, cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2, co = Math.cos(o.angle), si = Math.sin(o.angle), u = r.x0 - cx, v = r.y0 - cy;
+    edition.angle = o.angle; edition.coin = { x: cx + u * co - v * si, y: cy + u * si + v * co };
+  }
   if (base.id) selection = new Set([base.id]);
   ta.value = base.texte; ta.style.display = 'block';
   positionnerEditeur(); sceneSale = true; demanderRendu(); majBoutons();
@@ -3457,7 +3583,9 @@ function ouvrirEditeur(base) {
 function positionnerEditeur() {
   const t = edition.taille * cam.z;
   ta.style.fontSize = t + 'px'; ta.style.color = encre(edition.couleur);
-  ta.style.left = ecranX(edition.x) + 'px'; ta.style.top = ecranY(edition.y) + 'px';
+  const coin = edition.coin || edition;
+  ta.style.left = ecranX(coin.x) + 'px'; ta.style.top = ecranY(coin.y) + 'px';
+  ta.style.transformOrigin = '0 0'; ta.style.transform = edition.angle ? `rotate(${edition.angle}rad)` : '';
   ta.style.width = '0px'; ta.style.height = '0px';
   ta.style.width = (ta.scrollWidth + Math.max(t * 0.6, 8)) + 'px';
   ta.style.height = ta.scrollHeight + 'px';
@@ -3472,6 +3600,10 @@ function terminerEdition() {
     if (!texte) { executer({ retirer: [orig], ajouter: [] }); selection.delete(orig.id); }
     else if (texte !== orig.texte || ed.taille !== orig.taille || ed.couleur !== orig.couleur) {
       const c = copie(orig); c.texte = texte; c.taille = ed.taille; c.couleur = ed.couleur; calculerBoite(c);
+      if (ed.coin) {                   // texte tourné : garder son coin haut-gauche en place
+        const r = c._r, w = (r.x1 - r.x0) / 2, h = (r.y1 - r.y0) / 2, co = Math.cos(c.angle), si = Math.sin(c.angle);
+        c.x = ed.coin.x + w * co - h * si - w; c.y = ed.coin.y + w * si + h * co - h; calculerBoite(c);
+      }
       executer({ retirer: [orig], ajouter: [c] });
     }
   } else if (texte) {
