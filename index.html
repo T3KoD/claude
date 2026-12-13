@@ -641,7 +641,8 @@ function* corpsScene(c) {
   if (!exportEnCours) dessinerGrille(c);
   pagesVisibles.clear();
   const v = versMonde(0, 0), v2 = versMonde(W, H);
-  for (const el of elements) if (el.type === 'section') {     // les sections d'abord, sous tout le reste
+  // Les sections d'abord, sous tout le reste. À l'export : ni cadres, ni fonds, ni titres de sections, seulement le contenu.
+  if (!exportEnCours) for (const el of elements) if (el.type === 'section') {
     let dx = 0, dy = 0, s = el;
     if (geste && (geste.type === 'redim' || geste.type === 'redimSection') && geste.apercus && geste.apercus.has(el.id)) s = geste.apercus.get(el.id);
     else if (deplacement && deplacement.ids.has(el.id)) { dx = deplacement.dx; dy = deplacement.dy; }
