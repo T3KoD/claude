@@ -321,6 +321,10 @@ const VERSION_FORMAT = 1;
 const ZOOM_MIN = 1e-6, ZOOM_MAX = 1e12;
 const EPAISSEURS = [2, 4, 8, 16];          // px à l'écran
 const NOMS_EPAISSEURS = ['Fin', 'Moyen', 'Épais', 'Très épais'];
+// Surligneur : trait large et transparent (élément trait avec surligneur: true), qui laisse voir l'encre et le texte dessous.
+const SURLIGNEURS = [12, 20, 32, 48];      // px à l'écran
+const NOMS_SURLIGNEURS = ['Fin', 'Moyen', 'Large', 'Très large'];
+const COULEURS_SURLIGNEUR = [['#fcc419', 'Jaune'], ['#8ce99a', 'Vert'], ['#faa2c1', 'Rose'], ['#74c0fc', 'Bleu'], ['#ffa94d', 'Orange'], ['#d0bfff', 'Lavande'], ['#99e9f2', 'Turquoise'], ['#c0eb75', 'Lime']];
 const GOMMES = [12, 24, 48, 96];           // diamètre en px à l'écran
 const NOMS_GOMMES = ['Petite', 'Moyenne', 'Grande', 'Énorme'];
 const TAILLES_TEXTE = { petit: 16, moyen: 24, grand: 36, titre: 56 }; // px à l'écran
@@ -370,7 +374,7 @@ const DOC = [
 ];
 
 /* ------------------------------ État ------------------------------ */
-const etat = { outil: 'selection', couleur: COULEURS[0][0], epaisseurIdx: 1, gommeIdx: 1, tailleTexte: 'moyen' };
+const etat = { outil: 'selection', couleur: COULEURS[0][0], epaisseurIdx: 1, gommeIdx: 1, tailleTexte: 'moyen', couleurSurligneur: '#fcc419', surligneurIdx: 1 };
 let cam = { x: 0, y: 0, z: 1 };
 let elements = [];            // éléments connus, triés par ordre
 const parId = new Map();
@@ -713,18 +717,25 @@ function dessinerTraitGeant(c, el, bx, by, k, lw, diag) {
     c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(x, y, ex, ey); c.stroke();
   }
 }
+// Surligneur : transparent, et en mode clair « multiplié » (l'encre noire et le texte restent nets, comme dessous).
+function styleSurligneur(c) { c.globalAlpha = 0.4; if (!sombre || exportEnCours) c.globalCompositeOperation = 'multiply'; }
 function dessinerTrait(c, el, dx, dy) {
+  if (!el.surligneur) { dessinerTraitBrut(c, el, dx, dy); return; }
+  c.save(); styleSurligneur(c); dessinerTraitBrut(c, el, dx, dy); c.restore();
+}
+function dessinerTraitBrut(c, el, dx, dy) {
   const z = cam.z, k = el.echelle * z;
   const bx = ((el.x - cam.x) + dx) * z + W / 2, by = ((el.y - cam.y) + dy) * z + H / 2;
   const pts = el.points, st = el.pression ? 3 : 2, n = pts.length / st;
   const lw = Math.max(el.epaisseur * z, 0.5);
   const b = el._b, tEcran = b ? Math.max(b.x1 - b.x0, b.y1 - b.y0) * z : Infinity;
-  c.strokeStyle = c.fillStyle = encre(el.couleur);
+  const a0 = c.globalAlpha;
+  c.strokeStyle = c.fillStyle = el.surligneur ? el.couleur : encre(el.couleur);
   if (tEcran < 1.5) {               // minuscule à l'écran : un simple point
     if (tEcran < 0.25) return;
-    c.globalAlpha = borne(tEcran, 0.3, 1);
+    c.globalAlpha = a0 * borne(tEcran, 0.3, 1);
     c.fillRect(((b.x0 + b.x1) / 2 - cam.x + dx) * z + W / 2 - 0.5, ((b.y0 + b.y1) / 2 - cam.y + dy) * z + H / 2 - 0.5, 1, 1);
-    c.globalAlpha = 1; return;
+    c.globalAlpha = a0; return;
   }
   if (n === 1) {
     const f = el.pression ? facteurPression(pts[2]) : 1;
@@ -808,7 +819,7 @@ const cleTraitLive = el => el.id + '|' + cam.x + '|' + cam.y + '|' + cam.z + '|'
 // Si la scène vient d'être redessinée (ou la vue a changé, ou le trait est devenu une forme droite), on repart du début.
 function peindreTraitLive(sceneRefaite) {
   const g = geste && geste.type === 'trait' ? geste : null;
-  if (!g) { liveCle = ''; livePts = null; liveFait = 0; return; }
+  if (!g || g.el.surligneur) { liveCle = ''; livePts = null; liveFait = 0; return; }   // surligneur : dessiné en entier dans la surcouche (pas de morceaux qui se superposent)
   const el = g.el, cle = cleTraitLive(el);
   if (cle !== liveCle || livePts !== el.points || sceneRefaite) {
     if (liveFait > 0 && !sceneRefaite) dessinerScene(cctx);     // l'ancien tracé est dans l'image : on la refait sans lui
@@ -826,6 +837,7 @@ function peindreMorceauxLive(el, jusqua) {
 // Le dernier morceau (il change à chaque nouveau point), plus la position prévue du stylet (moins de retard à l'écran).
 function dessinerBoutTrait(c, g) {
   const el = g.el, st = el.pression ? 3 : 2, pts = el.points, n = pts.length / st;
+  if (el.surligneur) { calculerBoite(el); dessinerTrait(c, el, 0, 0); return; }
   const { bx, by, k, lw } = repereTrait(el);
   c.save(); c.strokeStyle = c.fillStyle = encre(el.couleur); c.lineCap = 'round'; c.lineJoin = 'round';
   if (n === 1 && !g.prevu) {
@@ -3081,7 +3093,14 @@ function toucherElement(p, tactile) {
 }
 function demarrerOutil(outil, e, p) {
   const m = versMonde(p.x, p.y);
-  if (outil === 'crayon') {
+  if (outil === 'surligneur') {
+    geste = {
+      type: 'trait', id: e.pointerId, sx0: p.x, sy0: p.y, lx: 0, ly: 0,
+      el: { id: nouvelId(), type: 'trait', ordre: 0, x: m.x, y: m.y, echelle: 1 / cam.z, surligneur: true,
+            epaisseur: SURLIGNEURS[etat.surligneurIdx] / cam.z, couleur: etat.couleurSurligneur, points: [0, 0] }
+    };
+    demanderRendu();
+  } else if (outil === 'crayon') {
     const pr = e.pointerType === 'pen';
     geste = {
       type: 'trait', id: e.pointerId, sx0: p.x, sy0: p.y, lx: 0, ly: 0,
@@ -3405,7 +3424,7 @@ canvas.addEventListener('wheel', e => {
 window.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
 
 canvas.addEventListener('dblclick', e => {
-  if (etat.outil === 'crayon' || etat.outil === 'gomme') return;
+  if (etat.outil === 'crayon' || etat.outil === 'surligneur' || etat.outil === 'gomme') return;
   const m = versMonde(e.clientX, e.clientY);
   const lien = elementSous(m, 0, x => x.type === 'lien');
   if (lien) return;
@@ -3479,13 +3498,17 @@ function supprimerSelection() {
 }
 function revenirAuTexte() { if (edition) setTimeout(() => { if (edition) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); } }, 0); }
 function choisirCouleur(c) {
+  if (etat.outil === 'surligneur') { etat.couleurSurligneur = c; garderReglagesSurligneur(); majBoutons(); return; }
   etat.couleur = c;
   if (edition) { edition.couleur = c; positionnerEditeur(); revenirAuTexte(); }
   else modifierSelection(el => (el.couleur = c, el));
   majBoutons();
 }
+function garderReglagesSurligneur() { try { localStorage.setItem('sb_surligneur', JSON.stringify({ c: etat.couleurSurligneur, i: etat.surligneurIdx })); } catch (_) {} }
+try { const r = JSON.parse(localStorage.getItem('sb_surligneur') || 'null'); if (r) { if (/^#[0-9a-f]{6}$/i.test(r.c)) etat.couleurSurligneur = r.c; if (r.i >= 0 && r.i < 4) etat.surligneurIdx = r.i; } } catch (_) {}
 function choisirTaille(i) {
   if (etat.outil === 'gomme') etat.gommeIdx = i;
+  else if (etat.outil === 'surligneur') { etat.surligneurIdx = i; garderReglagesSurligneur(); }
   else {
     etat.epaisseurIdx = i;
     modifierSelection(el => el.type === 'trait' ? (el.epaisseur = EPAISSEURS[i] / cam.z, el) : null);
@@ -3512,7 +3535,7 @@ function choisirOutil(o) {
 function majCurseur() {
   const o = etat.outil;
   canvas.style.cursor = (geste && geste.type === 'pan') ? 'grabbing' : (espace || o === 'main') ? 'grab'
-    : o === 'crayon' ? 'crosshair' : o === 'gomme' ? 'none' : o === 'texte' ? 'text' : o === 'vocal' ? 'cell' : o === 'formule' ? 'copy' : 'default';
+    : o === 'crayon' || o === 'surligneur' ? 'crosshair' : o === 'gomme' ? 'none' : o === 'texte' ? 'text' : o === 'vocal' ? 'cell' : o === 'formule' ? 'copy' : 'default';
 }
 
 /* ------------------------------ Clavier ------------------------------ */
@@ -3540,7 +3563,7 @@ window.addEventListener('keydown', e => {
   if (ctrl || e.altKey) return;
   if (lectureSeule && !['0', 'f', '+', '=', '-', 'd', 'n', '/', 'l', 'u', 'escape', 'h'].includes(k)) return;
   const actions = {
-    v: () => choisirOutil('selection'), h: () => choisirOutil('main'), p: () => choisirOutil('crayon'),
+    v: () => choisirOutil('selection'), h: () => choisirOutil('main'), p: () => choisirOutil('crayon'), r: () => choisirOutil('surligneur'),
     e: () => choisirOutil('gomme'), s: () => choisirOutil('section'), t: () => choisirOutil('texte'), m: () => choisirOutil('vocal'), x: () => choisirOutil('formule'), d: () => appliquerTheme(!sombre, true), n: () => ouvrirCarte(!carteOuverte()), '/': () => ouvrirRecherche(true), l: () => ouvrirPanneauSignets(!panneauOuvert()), u: () => replierInterface(!document.documentElement.classList.contains('uiReplie')),
     '1': () => choisirTaille(0), '2': () => choisirTaille(1), '3': () => choisirTaille(2), '4': () => choisirTaille(3),
     delete: supprimerSelection, backspace: supprimerSelection,
@@ -3610,6 +3633,7 @@ function construireInterface() {
     ['selection', '↖', 'Sélection', 'V', 'Sélectionner, déplacer (glisser) et supprimer. Maj+clic pour ajouter. Double-clic sur un texte pour le modifier.'],
     ['main', '✋', 'Déplacer', 'H', 'Déplacer la vue. Aussi : maintenir le clic droit, Espace + glisser, clic du milieu, ou deux doigts.'],
     ['crayon', '✏️', 'Crayon', 'P', 'Dessiner à main levée (pression du stylet prise en compte).'],
+    ['surligneur', '🖍️', 'Surligneur', 'R', 'Surligner : trait large et transparent qui laisse voir le texte et l\'encre dessous. Garder le stylet immobile à la fin = ligne droite.'],
     ['gomme', '🧽', 'Gomme', 'E', 'Effacer la partie des traits touchée (et les textes touchés).'],
     ['texte', '<b style="font-family:Georgia,serif">T</b>', 'Texte', 'T', 'Cliquer n\'importe où pour écrire. Cliquer sur un texte pour le modifier. Échap pour terminer.'],
     ['vocal', '🎤', 'Vocal', 'M', 'Cliquer sur le tableau pour enregistrer un vocal à cet endroit ; cliquer de nouveau (ou Entrée) pour arrêter. Cliquer sur ▶ pour écouter.'],
@@ -3627,8 +3651,9 @@ function construireInterface() {
   for (let i = 0; i < 4; i++) boutons['t_' + i] = bouton(boutons.gTaille, { ic: ' ', lb: ' ', titre: '', action: () => choisirTaille(i) });
 
   const gC = groupe(haut); gC.classList.add('edition');
-  boutons.couleur = bouton(gC, { titre: 'Couleur — toucher pour choisir (s\'applique aussi à la sélection)', action: () => ouvrirPalette(boutons.couleur, {
-    actuelle: etat.couleur, presets: COULEURS, cle: 'tableau', choisir: choisirCouleur }), cls: 'couleur choixCouleur' });
+  boutons.couleur = bouton(gC, { titre: 'Couleur — toucher pour choisir (s\'applique aussi à la sélection)', action: () => ouvrirPalette(boutons.couleur, etat.outil === 'surligneur'
+    ? { actuelle: etat.couleurSurligneur, presets: COULEURS_SURLIGNEUR, brut: true, cle: 'surligneur', choisir: choisirCouleur }
+    : { actuelle: etat.couleur, presets: COULEURS, cle: 'tableau', choisir: choisirCouleur }), cls: 'couleur choixCouleur' });
 
   const gT = groupe(haut, 'Texte'); gT.classList.add('edition'); boutons.gTexte = gT;
   const tailleIc = { petit: 13, moyen: 17, grand: 21, titre: 25 };
@@ -3696,18 +3721,23 @@ function construireInterface() {
 }
 function majBoutons() {
   majBarreVocalIphone();
-  for (const o of ['selection', 'main', 'crayon', 'gomme', 'texte', 'vocal', 'formule', 'section']) boutons['o_' + o].classList.toggle('actif', etat.outil === o);
-  const gomme = etat.outil === 'gomme';
-  boutons.gTaille.querySelector('.etiq').textContent = gomme ? 'Taille gomme' : 'Épaisseur';
+  for (const o of ['selection', 'main', 'crayon', 'surligneur', 'gomme', 'texte', 'vocal', 'formule', 'section']) boutons['o_' + o].classList.toggle('actif', etat.outil === o);
+  const gomme = etat.outil === 'gomme', surl = etat.outil === 'surligneur';
+  boutons.gTaille.querySelector('.etiq').textContent = gomme ? 'Taille gomme' : surl ? 'Surligneur' : 'Épaisseur';
   for (let i = 0; i < 4; i++) {
     const b = boutons['t_' + i];
-    const actif = gomme ? etat.gommeIdx === i : etat.epaisseurIdx === i;
+    const actif = gomme ? etat.gommeIdx === i : surl ? etat.surligneurIdx === i : etat.epaisseurIdx === i;
     b.classList.toggle('actif', actif);
     if (gomme) {
       const d = [6, 10, 15, 20][i];
       b.querySelector('.ic').innerHTML = `<span class="cercle" style="width:${d}px;height:${d}px"></span>`;
       b.querySelector('.lb').textContent = NOMS_GOMMES[i];
       b.title = `Taille de gomme : ${NOMS_GOMMES[i]} (${i + 1}) — constante à l'écran`;
+    } else if (surl) {
+      const d = [5, 8, 12, 17][i];
+      b.querySelector('.ic').innerHTML = `<span style="display:inline-block;width:20px;height:${d}px;border-radius:2px;background:${etat.couleurSurligneur};opacity:.75"></span>`;
+      b.querySelector('.lb').textContent = NOMS_SURLIGNEURS[i];
+      b.title = `Largeur du surligneur : ${NOMS_SURLIGNEURS[i]} (${i + 1}) — constante à l'écran, quel que soit le zoom`;
     } else {
       const d = [4, 7, 11, 17][i];
       b.querySelector('.ic').innerHTML = `<span class="rond" style="width:${d}px;height:${d}px;color:${encre(etat.couleur)}"></span>`;
@@ -3715,10 +3745,10 @@ function majBoutons() {
       b.title = `Épaisseur : ${NOMS_EPAISSEURS[i]} (${i + 1}) — constante à l'écran, quel que soit le zoom`;
     }
   }
-  boutons.couleur.style.background = encre(etat.couleur);
+  boutons.couleur.style.background = surl ? etat.couleurSurligneur : encre(etat.couleur);
   // Épaisseur : seulement avec le crayon (ou la gomme) ; taille du texte : seulement quand on écrit, ou qu'un texte/une formule est sélectionné.
   const traitSel = [...selection].some(id => { const el = parId.get(id); return el && el.type === 'trait'; });
-  boutons.gTaille.style.display = etat.outil === 'crayon' || etat.outil === 'gomme' || traitSel ? '' : 'none';
+  boutons.gTaille.style.display = etat.outil === 'crayon' || surl || etat.outil === 'gomme' || traitSel ? '' : 'none';
   const texteSel = [...selection].some(id => { const el = parId.get(id); return el && (el.type === 'texte' || el.type === 'formule'); });
   boutons.gTexte.style.display = etat.outil === 'texte' || etat.outil === 'formule' || edition || texteSel ? '' : 'none';
   for (const nom of Object.keys(TAILLES_TEXTE)) boutons['x_' + nom].classList.toggle('actif', etat.tailleTexte === nom);
