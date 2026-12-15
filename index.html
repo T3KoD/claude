@@ -3845,8 +3845,12 @@ function construireInterface() {
   for (const id of ['#bVocalIphone', '#barreVocalIphone']) $(id).addEventListener('pointerdown', e => e.stopPropagation());
   $('#etat').addEventListener('click', async () => {
     const sy = stockage && stockage.drive ? stockage.etatSync() : null;
-    if (sy && sy.reconnexion) { await sauvegarderMaintenant(); seConnecterGoogle(false); return; }
+    if (sy && sy.reconnexion) {
+      if (lireRelais()) { try { if (await jetonParRelais(true)) { synchroniser(); majEtat(); return; } } catch (_) { return; } }
+      await sauvegarderMaintenant(); seConnecterGoogle(false); return;
+    }
     if (sy && sy.attente) { synchroniser(); return; }
+    if (sy && !erreurSauvegarde) { ouvrirConnexionPermanente(); return; }
     if (!erreurSauvegarde) return;
     try { await stockage.poignee.requestPermission({ mode: 'readwrite' }); } catch (_) {}
     sale = true; sauvegarderMaintenant();
@@ -4291,7 +4295,7 @@ function majEtat() {
   else if (!ecrivain && !erreurSauvegarde) { el.textContent = '🪟 Synchronisé avec l\'autre fenêtre'; el.title = 'Une autre fenêtre de l\'app est ouverte sur cet appareil : les changements passent de l\'une à l\'autre tout de suite, et c\'est elle qui enregistre le fichier.'; }
   else if (erreurSauvegarde) { el.textContent = '⚠ Erreur de sauvegarde — cliquer pour réessayer'; el.title = String(erreurSauvegarde); }
   else if (sale || enCours) { el.textContent = 'Sauvegarde…'; el.title = 'Enregistrement en cours'; }
-  else { el.textContent = '✓ Sauvegardé'; el.title = 'Tout est enregistré dans ' + (stockage ? fichierPropre() : 'tableau.json') + ' (Ctrl+S pour forcer)'; }
+  else { el.textContent = '✓ Sauvegardé'; el.title = 'Tout est enregistré dans ' + (stockage ? fichierPropre() : 'tableau.json') + ' (Ctrl+S pour forcer)' + (sy ? (lireRelais() ? ' — connexion permanente à Google activée 🔒' : ' — toucher ici pour la connexion permanente à Google (plus de reconnexion toutes les heures)') : ''); }
 }
 function ecrireBrouillon() {
   if (!bd || !stockage || !(sale || enCours)) return;
@@ -4370,6 +4374,154 @@ function seConnecterGoogle(silencieux) {
   location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + q;
 }
 
+// ---------- Connexion permanente (relais Google Apps Script) ----------
+// Google ne donne qu'1 h de connexion à une page sans serveur, et la renouveler oblige à recharger la page.
+// Avec un petit script Apps Script déployé sur le compte de Mathis (« exécuter en tant que moi »), l'app demande
+// un nouveau jeton par une simple requête, en arrière-plan : plus de rechargement, plus de « Reconnecter Google ».
+// Réglage : sb_relais = {url, cle} (aussi copié dans Drive, SecondBrain/relais.json, pour les autres appareils).
+const FICHIER_RELAIS = 'relais.json';
+function lireRelais() {
+  try { const r = JSON.parse(localStorage.getItem('sb_relais') || 'null'); return r && r.url && r.cle ? r : null; } catch (_) { return null; }
+}
+const relaisValide = r => r && typeof r.url === 'string' && /^https:\/\/script\.google(usercontent)?\.com\//.test(r.url) && typeof r.cle === 'string' && r.cle.length >= 16;
+let relaisEnCours = null, relaisEchec = 0;
+// Demande un jeton au relais. Renvoie le jeton, null si le relais refuse, ou lève horsLigne() sans réseau.
+async function appelerRelais(r) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000);
+  let rep;
+  try { rep = await fetch(r.url + (r.url.includes('?') ? '&' : '?') + 'cle=' + encodeURIComponent(r.cle) + '&t=' + Date.now(), { signal: ctl.signal, cache: 'no-store', credentials: 'omit' }); }
+  catch (_) { throw horsLigne(); } finally { clearTimeout(t); }
+  if (rep.status >= 500 || rep.status === 429) throw horsLigne();
+  let d = null; try { d = await rep.json(); } catch (_) {}
+  if (!d || !d.jeton) return null;
+  return { jeton: d.jeton, expire: Date.now() + Math.min(Number(d.expire_dans) || 1800, 3600) * 1000, relais: true };
+}
+function jetonParRelais(force) {
+  const r = lireRelais(); if (!r) return Promise.resolve(null);
+  if (!force && Date.now() - relaisEchec < 30000) return Promise.resolve(null);
+  if (relaisEnCours) return relaisEnCours;
+  relaisEnCours = (async () => {
+    try {
+      const j = await appelerRelais(r);
+      if (!j) { relaisEchec = Date.now(); console.warn('Relais Google : refusé'); return null; }
+      try { localStorage.setItem('sb_jeton', JSON.stringify(j)); } catch (_) {}
+      jetonDrive = j; relaisEchec = 0;
+      return j;
+    } catch (err) { relaisEchec = Date.now(); throw err; }
+    finally { relaisEnCours = null; }
+  })();
+  return relaisEnCours;
+}
+// Un autre appareil a déjà réglé le relais : on reprend son réglage depuis Drive.
+async function adopterRelaisDrive(st) {
+  if (lireRelais()) return;
+  try {
+    const f = await st.lire(FICHIER_RELAIS); if (!f) return;
+    const r = JSON.parse(f.texte);
+    if (!relaisValide(r)) return;
+    const j = await appelerRelais(r); if (!j) return;
+    localStorage.setItem('sb_relais', JSON.stringify({ url: r.url, cle: r.cle }));
+    localStorage.setItem('sb_jeton', JSON.stringify(j)); jetonDrive = j;
+    console.info('Connexion permanente activée (réglage repris de Drive)');
+  } catch (_) {}
+}
+function codeRelais(cle) {
+  return `// Second brain — connexion permanente à Google Drive
+// Ne partage pas ce code : la clé ci-dessous donne accès à ton Drive.
+const CLE = '${cle}';
+
+function doGet(e) {
+  if (!e || !e.parameter || e.parameter.cle !== CLE) return json({ erreur: 'clé' });
+  const jeton = ScriptApp.getOAuthToken();
+  let reste = 1800;
+  try {
+    const r = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?access_token=' + jeton, { muteHttpExceptions: true });
+    const d = JSON.parse(r.getContentText());
+    if (d.expires_in) reste = Number(d.expires_in);
+  } catch (_) {}
+  return json({ jeton: jeton, expire_dans: reste });
+}
+
+// À exécuter une fois (bouton ▶ Exécuter) pour donner l'accord.
+function autoriser() {
+  DriveApp.getRootFolder();
+  UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?access_token=' + ScriptApp.getOAuthToken(), { muteHttpExceptions: true });
+}
+
+function json(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+`;
+}
+function nouvelleCleRelais() {
+  const a = new Uint8Array(24); crypto.getRandomValues(a);
+  return Array.from(a, b => b.toString(36).padStart(2, '0')).join('').slice(0, 32);
+}
+function ouvrirConnexionPermanente() {
+  if (!MODE_DRIVE) return;
+  const d = $('#choix'), actuel = lireRelais();
+  let cle = null; try { cle = localStorage.getItem('sb_relais_cle_attente'); } catch (_) {}
+  if (!cle) { cle = nouvelleCleRelais(); try { localStorage.setItem('sb_relais_cle_attente', cle); } catch (_) {} }
+  const fermer = () => { d.style.display = 'none'; d.innerHTML = ''; };
+  if (actuel) {
+    d.innerHTML = `<div class="carte"><h2>🔒 Connexion permanente activée</h2>
+      <p class="aide">L'app renouvelle toute seule sa connexion à Google Drive, en arrière-plan : plus de rechargement ni de « Reconnecter Google ».</p>
+      <p class="aide" id="relaisEtat"></p>
+      <div class="boutons" style="flex-direction:row;justify-content:flex-end;margin-top:14px">
+        <button data-m="off" class="second">Désactiver sur cet appareil</button><button data-m="test" class="second">Tester</button><button data-m="ok">✓ OK</button></div></div>`;
+    d.style.display = 'flex';
+    d.querySelector('[data-m=ok]').onclick = fermer;
+    d.querySelector('[data-m=off]').onclick = () => { try { localStorage.removeItem('sb_relais'); } catch (_) {} fermer(); message('Connexion permanente désactivée sur cet appareil.', 4000); };
+    d.querySelector('[data-m=test]').onclick = async () => {
+      const e = d.querySelector('#relaisEtat'); e.textContent = 'Test…';
+      try { const j = await jetonParRelais(true); e.textContent = j ? '✓ Ça marche (connexion valable ' + Math.round((j.expire - Date.now()) / 60000) + ' min, renouvelée toute seule).' : '⚠ Le script refuse (clé changée ou déploiement supprimé ?).'; }
+      catch (_) { e.textContent = '⚠ Pas de réseau.'; }
+    };
+    return;
+  }
+  d.innerHTML = `<div class="carte" style="max-width:600px;max-height:90vh;overflow:auto"><h2>🔒 Connexion permanente à Google Drive</h2>
+    <p class="aide" style="margin-top:0">Sans ça, Google coupe la connexion toutes les heures et l'app doit se recharger pour la renouveler. À faire <b>une seule fois</b> (sur l'ordinateur c'est plus simple) ; les autres appareils le reprennent tout seuls.</p>
+    <ol class="aide" style="padding-left:20px">
+      <li>Ouvre <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com → Nouveau projet</a> (avec le compte de ton Drive).</li>
+      <li>Efface tout et colle ce code : <button data-m="copier" class="second" style="padding:4px 10px">📋 Copier le code</button></li>
+      <li>💾 Enregistre, choisis la fonction <b>autoriser</b> puis ▶ <b>Exécuter</b> et accepte (« Paramètres avancés → Accéder à… » si Google avertit).</li>
+      <li><b>Déployer → Nouveau déploiement</b> → type <b>Application Web</b>, Exécuter en tant que : <b>Moi</b>, Qui a accès : <b>Tout le monde</b> → Déployer, puis copie l'<b>URL de l'application Web</b>.</li>
+      <li>Colle l'URL ici :</li>
+    </ol>
+    <input class="champEtiq" id="relaisUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+    <p class="aide" id="relaisEtat"></p>
+    <div class="boutons" style="flex-direction:row;justify-content:flex-end;margin-top:14px"><button data-m="" class="second">Plus tard</button><button data-m="ok">✓ Activer</button></div></div>`;
+  d.style.display = 'flex';
+  const ch = d.querySelector('#relaisUrl'), etatR = d.querySelector('#relaisEtat');
+  ch.addEventListener('keydown', e => e.stopPropagation());
+  d.querySelector('[data-m=""]').onclick = fermer;
+  d.querySelector('[data-m=copier]').onclick = async () => {
+    try { await navigator.clipboard.writeText(codeRelais(cle)); etatR.textContent = '✓ Code copié.'; }
+    catch (_) { etatR.innerHTML = 'Copie impossible ici : sélectionne le code ci-dessous.<textarea readonly style="width:100%;height:120px;font:12px monospace">' + codeRelais(cle).replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</textarea>'; }
+  };
+  d.querySelector('[data-m=ok]').onclick = async () => {
+    const r = { url: ch.value.trim(), cle };
+    if (!relaisValide(r)) { etatR.textContent = '⚠ Ce n\'est pas une URL de script Google (elle commence par https://script.google.com/…).'; return; }
+    etatR.textContent = 'Vérification…';
+    let j = null;
+    try { j = await appelerRelais(r); } catch (_) { etatR.textContent = '⚠ Pas de réseau, réessaie.'; return; }
+    if (!j) { etatR.textContent = '⚠ Le script ne répond pas comme prévu : vérifie que le code collé est le bon (même clé), que « Qui a accès » est « Tout le monde », et refais un nouveau déploiement.'; return; }
+    // Le jeton donne-t-il bien accès au même Drive ?
+    try {
+      const rep = await fetch(`${API_DRIVE}/about?fields=user(emailAddress)`, { headers: { Authorization: 'Bearer ' + j.jeton } });
+      const info = await rep.json().catch(() => ({}));
+      if (!rep.ok) { etatR.textContent = '⚠ Google Drive refuse ce jeton (' + rep.status + (info.error && info.error.message ? ' : ' + info.error.message : '') + '). As-tu bien exécuté « autoriser » ?'; return; }
+      const compte = localStorage.getItem('sb_compte');
+      if (compte && info.user && info.user.emailAddress && info.user.emailAddress.toLowerCase() !== compte.toLowerCase()) { etatR.textContent = '⚠ Ce script est sur un autre compte Google (' + info.user.emailAddress + ').'; return; }
+    } catch (_) { etatR.textContent = '⚠ Pas de réseau, réessaie.'; return; }
+    try { localStorage.setItem('sb_relais', JSON.stringify(r)); localStorage.setItem('sb_jeton', JSON.stringify(j)); localStorage.removeItem('sb_relais_cle_attente'); sessionStorage.removeItem('sb_echec_auto'); } catch (_) {}
+    jetonDrive = j;
+    if (stockage && stockage.drive && peutEcrire) { try { await stockage.ecrire(FICHIER_RELAIS, JSON.stringify(r)); } catch (_) {} }
+    fermer(); majEtat(); synchroniser();
+    message('🔒 Connexion permanente activée : plus de reconnexion à Google toutes les heures.', 6000);
+  };
+}
+
 // ---------- Reconnexion automatique avant que la connexion Google expire ----------
 // Google ne donne qu'une connexion d'1 h à une page web (sans serveur). Pour que ça ne coupe plus en plein travail,
 // on la renouvelle tout seuls ~8 min avant la fin, à un moment calme : tout est enregistré, aller-retour éclair chez
@@ -4389,9 +4541,15 @@ async function verifierConnexionGoogle(retourApp) {
   if (!MODE_DRIVE || !stockage || !stockage.drive || reconnexionEnCours) return;
   let compte = null, echec = 0;
   try { compte = localStorage.getItem('sb_compte'); echec = +(sessionStorage.getItem('sb_echec_auto') || 0); } catch (_) {}
-  if (!compte || Date.now() - echec < 10 * 60 * 1000) return;            // jamais connecté, ou essai raté il y a peu
   let j = null; try { j = JSON.parse(localStorage.getItem('sb_jeton') || 'null'); } catch (_) {}
   if (j && j.expire - Date.now() > AVANCE_RECONNEXION) return;          // encore assez de temps
+  // Connexion permanente : nouveau jeton en arrière-plan, sans recharger la page ni attendre un moment calme.
+  if (lireRelais() && navigator.onLine !== false) {
+    let ok = null; try { ok = await jetonParRelais(); } catch (_) { return; }   // pas de réseau : on réessaiera
+    if (ok) { if (stockage.etatSync().reconnexion || stockage.etatSync().attente) synchroniser(); return; }
+    if (Date.now() - relaisEchec < 30000 && j && j.expire > Date.now()) return;   // refus : on garde l'ancienne méthode quand le jeton finit
+  }
+  if (!compte || Date.now() - echec < 10 * 60 * 1000) return;            // jamais connecté, ou essai raté il y a peu
   if (navigator.onLine === false || !momentCalme(retourApp)) return;
   reconnexionEnCours = true;
   try {
@@ -4439,6 +4597,13 @@ function reprendreApresConnexion() {
     if (r.outil && !lectureSeule) choisirOutil(r.outil); else majBoutons();
     if (r.vis && r.vis.fichier) ouvrirVisionneuse({ fichier: r.vis.fichier, nom: r.vis.nom, page: r.vis.page, pdf: r.vis.pdf });
   } catch (err) { console.warn('Reprise après connexion', err); }
+  // Après un rechargement pour renouveler la connexion : rappeler (une fois par jour) qu'on peut l'éviter.
+  try {
+    if (MODE_DRIVE && !lireRelais() && Date.now() - +(localStorage.getItem('sb_astuce_relais') || 0) > 86400000) {
+      localStorage.setItem('sb_astuce_relais', String(Date.now()));
+      setTimeout(() => message('🔒 Pour ne plus te reconnecter à Google toutes les heures : touche « ✓ Sauvegardé » en bas → Connexion permanente.', 9000), 1500);
+    }
+  } catch (_) {}
 }
 
 // ---------- Appels à l'API Drive ----------
@@ -4447,14 +4612,20 @@ const horsLigne = msg => Object.assign(new ErreurDrive(msg || 'Pas de réseau'),
 const reconnexion = () => Object.assign(new ErreurDrive('Connexion Google expirée'), { reconnexion: true });
 let jetonDrive = null;
 async function apiDrive(url, opts = {}) {
-  if (!jetonDrive || jetonDrive.expire < Date.now() + 30000) { jetonDrive = lireJeton(); if (!jetonDrive) throw reconnexion(); }
+  if (!jetonDrive || jetonDrive.expire < Date.now() + 30000) { jetonDrive = lireJeton() || await jetonParRelais(); if (!jetonDrive) throw reconnexion(); }
   // Réseau faible ou sans Internet : une requête peut rester bloquée très longtemps. Passé le délai, on fait comme hors ligne.
   const gros = opts.body && opts.body.size > 1e6, ctl = new AbortController(), delai = setTimeout(() => ctl.abort(), gros ? 180000 : 30000);
   let r;
   try { r = await fetch(url, { ...opts, signal: ctl.signal, headers: { ...(opts.headers || {}), Authorization: 'Bearer ' + jetonDrive.jeton } }); }
   catch (_) { throw horsLigne(); }
   finally { clearTimeout(delai); }
-  if (r.status === 401) { jetonDrive = null; try { localStorage.removeItem('sb_jeton'); } catch (_) {} throw reconnexion(); }
+  if (r.status === 401) {
+    const relaye = jetonDrive && jetonDrive.relais;
+    jetonDrive = null; try { localStorage.removeItem('sb_jeton'); } catch (_) {}
+    // Jeton refusé avant l'heure prévue : avec la connexion permanente, on en redemande un et on réessaie une fois.
+    if (!opts._encore && lireRelais() && !(relaye && Date.now() - relaisEchec < 30000)) { if (await jetonParRelais(true).catch(() => null)) return apiDrive(url, { ...opts, _encore: true }); }
+    throw reconnexion();
+  }
   if (!r.ok) {
     let msg = 'Erreur Google Drive ' + r.status;
     try { const j = await r.json(); if (j.error && j.error.message) msg += ' : ' + j.error.message; } catch (_) {}
@@ -4645,6 +4816,7 @@ async function demarrageDrive() {
     ecranGoogle('Connexion Google refusée ou annulée (' + retour.erreur + ').'); return;
   }
   jetonDrive = lireJeton();
+  if (!jetonDrive && lireRelais() && navigator.onLine !== false) { try { jetonDrive = await jetonParRelais(true); } catch (_) {} }
   if (!jetonDrive) {
     // Jeton expiré : si on s'est déjà connecté, on tente une reconnexion automatique sans écran.
     let deja = null; try { deja = localStorage.getItem('sb_compte'); } catch (_) {}
@@ -4689,6 +4861,7 @@ async function ouvrirDrive(jeton) {
   if (!racine) { accueil('<h1>Second brain</h1><p class="msgErreur">Pas de réseau.</p><p>La première ouverture doit se faire avec Internet. Ensuite, l\'app marchera aussi hors ligne.</p>'); return; }
   const st = stockageDrive(racine, DOSSIER_DRIVE);
   await st.init();
+  if (jeton) adopterRelaisDrive(st);
   await ouvrirStockage(st, '☁️ Google Drive · ' + DOSSIER_DRIVE + (lectureSeule ? ' · lecture seule' : ''), msg => ecranGoogle(msg));
 }
 
