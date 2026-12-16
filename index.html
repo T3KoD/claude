@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Second brain</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#1971c2">
+<meta name="theme-color" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Second brain">
@@ -4094,6 +4094,36 @@ function construireCorbeille() {
 
 /* ------------------------- Fichier tableau.json ------------------------- */
 function remplaceur(k, v) { return k[0] === '_' ? undefined : v; }
+// Les éléments ne sont jamais modifiés sur place (une modification = une copie) : la ligne JSON de chacun
+// est gardée et réutilisée tant que son horodatage t ne change pas. Avant, chaque sauvegarde remettait tout
+// le tableau en texte (des centaines de ms sur un gros tableau, écran figé au milieu d'un trait).
+const lignesJson = new WeakMap();
+function ligneJson(el) {
+  const m = lignesJson.get(el);
+  if (m && m.t === el.t && m.p === el.points) return m.s;
+  const s = '    ' + JSON.stringify(el, remplaceur);
+  lignesJson.set(el, { t: el.t, p: el.points, s });
+  return s;
+}
+// Prépare ces lignes par petits bouts quand l'appli ne fait rien (après l'ouverture, après une fusion…),
+// pour que même la première sauvegarde soit rapide.
+let prechauffeEnCours = false;
+function prechaufferJson() {
+  if (prechauffeEnCours || !window.requestIdleCallback) return;
+  prechauffeEnCours = true;
+  const listes = [elements, [...annotsM.values()], [...corbeilleM.values()], [...liaisonsM.values()]];
+  let li = 0, i = 0;
+  const pas = dl => {
+    while (li < listes.length && dl.timeRemaining() > 2) {
+      const L = listes[li];
+      for (let k = 0; k < 50 && i < L.length; k++, i++) ligneJson(L[i]);
+      if (i >= L.length) { li++; i = 0; }
+    }
+    if (li < listes.length) requestIdleCallback(pas, { timeout: 5000 }); else prechauffeEnCours = false;
+  };
+  requestIdleCallback(pas, { timeout: 5000 });
+}
+setInterval(prechaufferJson, 10000);
 function serialiser() {
   const entete = Object.assign({}, extras, {
     format: 'secondbrain-tableau', version: VERSION_FORMAT, idTableau, cree: creeLe,
@@ -4102,7 +4132,7 @@ function serialiser() {
     documentation: DOC, camera: { x: cam.x, y: cam.y, zoom: cam.z },
     supprimes: Object.fromEntries(supprimes)
   });
-  const lignes = elements.concat(listeSignets(), [...groupesM.values()], [...corbeilleM.values()], [...annotsM.values()], [...liaisonsM.values()], [...inconnus.values()]).map(el => '    ' + JSON.stringify(el, remplaceur));
+  const lignes = elements.concat(listeSignets(), [...groupesM.values()], [...corbeilleM.values()], [...annotsM.values()], [...liaisonsM.values()], [...inconnus.values()]).map(ligneJson);
   const s = JSON.stringify(entete, null, 2);
   return s.slice(0, -2) + ',\n  "elements": [\n' + lignes.join(',\n') + '\n  ]\n}\n';
 }
@@ -4222,7 +4252,7 @@ const sauvegarderAuto = () => sauvegarderMaintenant(false);
 // Pendant qu'on écrit au stylet, la sauvegarde (mise en texte de tout le tableau + envoi) attend une pause,
 // pour ne pas couper un trait ; jamais plus de 20 s.
 let debutSale = 0;
-const PAUSE_SAUVEGARDE = 1500, ATTENTE_MAX_SAUVEGARDE = 20000;
+const PAUSE_SAUVEGARDE = 2500, ATTENTE_MAX_SAUVEGARDE = 20000;
 function ecritEnCeMoment() { return (geste && (geste.type === 'trait' || geste.type === 'gomme')) || performance.now() - dernierStylet < PAUSE_SAUVEGARDE; }
 function planifierCamera() {
   clearTimeout(minuterieCamera);
@@ -4267,6 +4297,7 @@ async function creerSauvegardeHorodatee(texte) {
 let verifEnCours = false;
 async function verifierAutres() {
   if (!stockage || verifEnCours || geste || enCours || document.visibilityState !== 'visible') return;
+  if (ecritEnCeMoment()) return;            // lire et fusionner un gros fichier fige l'écran : on attend une pause du stylet
   verifEnCours = true;
   try {
     for (const f of await stockage.lister('', RE_TABLEAUX)) {
