@@ -4415,35 +4415,40 @@ function lireRelais() {
   try { const r = JSON.parse(localStorage.getItem('sb_relais') || 'null'); return r && r.url && r.cle ? r : null; } catch (_) { return null; }
 }
 const relaisValide = r => r && typeof r.url === 'string' && /^https:\/\/script\.google(usercontent)?\.com\//.test(r.url) && typeof r.cle === 'string' && r.cle.length >= 16;
-let relaisEnCours = null, relaisEchec = 0;
+// relaisEchec : dernier échec (réseau ou refus) ; relaisReseau : cet échec venait du réseau ; relaisRefus : refus de suite.
+let relaisEnCours = null, relaisEchec = 0, relaisReseau = false, relaisRefus = 0;
+const REFUS_AVANT_ABANDON = 3;
+function noterDiagRelais(txt) { try { localStorage.setItem('sb_relais_diag', new Date().toLocaleString('fr-CA') + ' : ' + txt); } catch (_) {} }
 // Demande un jeton au relais. Renvoie le jeton, null si le relais refuse, ou lève horsLigne() sans réseau.
 async function appelerRelais(r) {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000);
   let rep;
   try { rep = await fetch(r.url + (r.url.includes('?') ? '&' : '?') + 'cle=' + encodeURIComponent(r.cle) + '&t=' + Date.now(), { signal: ctl.signal, cache: 'no-store', credentials: 'omit' }); }
   catch (_) { throw horsLigne(); } finally { clearTimeout(t); }
-  if (rep.status >= 500 || rep.status === 429) throw horsLigne();
-  let d = null; try { d = await rep.json(); } catch (_) {}
-  if (!d || !d.jeton) return null;
+  if (rep.status >= 500 || rep.status === 429) throw horsLigne('Relais : erreur ' + rep.status);
+  let d = null, brut = ''; try { brut = await rep.text(); d = JSON.parse(brut); } catch (_) {}
+  if (!d || !d.jeton) { appelerRelais.raison = d && d.erreur ? 'refusé (' + d.erreur + ')' : 'réponse inattendue (' + rep.status + ', ' + brut.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) + ')'; return null; }
   return { jeton: d.jeton, expire: Date.now() + Math.min(Number(d.expire_dans) || 1800, 3600) * 1000, relais: true };
 }
 function jetonParRelais(force) {
   const r = lireRelais(); if (!r) return Promise.resolve(null);
-  if (!force && Date.now() - relaisEchec < 30000) return Promise.resolve(null);
+  // Juste après un échec, on n'insiste pas (30 s) ; un échec de réseau reste un « hors ligne », pas une connexion expirée.
+  if (!force && Date.now() - relaisEchec < 30000) return relaisReseau ? Promise.reject(horsLigne()) : Promise.resolve(null);
   if (relaisEnCours) return relaisEnCours;
   relaisEnCours = (async () => {
     try {
       const j = await appelerRelais(r);
-      if (!j) { relaisEchec = Date.now(); console.warn('Relais Google : refusé'); return null; }
-      try { localStorage.setItem('sb_jeton', JSON.stringify(j)); } catch (_) {}
-      jetonDrive = j; relaisEchec = 0;
+      if (!j) { relaisEchec = Date.now(); relaisReseau = false; relaisRefus++; noterDiagRelais(appelerRelais.raison || 'refusé'); console.warn('Relais Google :', appelerRelais.raison); return null; }
+      try { localStorage.setItem('sb_jeton', JSON.stringify(j)); localStorage.removeItem('sb_relais_diag'); } catch (_) {}
+      jetonDrive = j; relaisEchec = 0; relaisRefus = 0;
       return j;
-    } catch (err) { relaisEchec = Date.now(); throw err; }
+    } catch (err) { relaisEchec = Date.now(); relaisReseau = true; noterDiagRelais('pas de réseau'); throw err; }
     finally { relaisEnCours = null; }
   })();
   return relaisEnCours;
 }
 // Un autre appareil a déjà réglé le relais : on reprend son réglage depuis Drive.
+let dernierEssaiAdoption = 0;
 async function adopterRelaisDrive(st) {
   if (lireRelais()) return;
   try {
@@ -4497,7 +4502,7 @@ function ouvrirConnexionPermanente() {
   if (actuel) {
     d.innerHTML = `<div class="carte"><h2>🔒 Connexion permanente activée</h2>
       <p class="aide">L'app renouvelle toute seule sa connexion à Google Drive, en arrière-plan : plus de rechargement ni de « Reconnecter Google ».</p>
-      <p class="aide" id="relaisEtat"></p>
+      <p class="aide" id="relaisEtat">${(() => { try { const x = localStorage.getItem('sb_relais_diag'); return x ? 'Dernier problème : ' + x.replace(/</g, '&lt;') : ''; } catch (_) { return ''; } })()}</p>
       <div class="boutons" style="flex-direction:row;justify-content:flex-end;margin-top:14px">
         <button data-m="off" class="second">Désactiver sur cet appareil</button><button data-m="test" class="second">Tester</button><button data-m="ok">✓ OK</button></div></div>`;
     d.style.display = 'flex';
@@ -4505,7 +4510,7 @@ function ouvrirConnexionPermanente() {
     d.querySelector('[data-m=off]').onclick = () => { try { localStorage.removeItem('sb_relais'); } catch (_) {} fermer(); message('Connexion permanente désactivée sur cet appareil.', 4000); };
     d.querySelector('[data-m=test]').onclick = async () => {
       const e = d.querySelector('#relaisEtat'); e.textContent = 'Test…';
-      try { const j = await jetonParRelais(true); e.textContent = j ? '✓ Ça marche (connexion valable ' + Math.round((j.expire - Date.now()) / 60000) + ' min, renouvelée toute seule).' : '⚠ Le script refuse (clé changée ou déploiement supprimé ?).'; }
+      try { const j = await jetonParRelais(true); e.textContent = j ? '✓ Ça marche (connexion valable ' + Math.round((j.expire - Date.now()) / 60000) + ' min, renouvelée toute seule).' : '⚠ Le script ne donne pas de jeton : ' + (appelerRelais.raison || 'refusé') + '.'; }
       catch (_) { e.textContent = '⚠ Pas de réseau.'; }
     };
     return;
@@ -4575,10 +4580,16 @@ async function verifierConnexionGoogle(retourApp) {
   let j = null; try { j = JSON.parse(localStorage.getItem('sb_jeton') || 'null'); } catch (_) {}
   if (j && j.expire - Date.now() > AVANCE_RECONNEXION) return;          // encore assez de temps
   // Connexion permanente : nouveau jeton en arrière-plan, sans recharger la page ni attendre un moment calme.
-  if (lireRelais() && navigator.onLine !== false) {
-    let ok = null; try { ok = await jetonParRelais(); } catch (_) { return; }   // pas de réseau : on réessaiera
-    if (ok) { if (stockage.etatSync().reconnexion || stockage.etatSync().attente) synchroniser(); return; }
-    if (Date.now() - relaisEchec < 30000 && j && j.expire > Date.now()) return;   // refus : on garde l'ancienne méthode quand le jeton finit
+  // Réglage fait sur un autre appareil pendant que cette app restait ouverte : on le reprend de Drive (jeton encore bon).
+  if (!lireRelais() && j && j.expire > Date.now() + 60000 && Date.now() - dernierEssaiAdoption > 10 * 60 * 1000) {
+    dernierEssaiAdoption = Date.now(); await adopterRelaisDrive(stockage);
+  }
+  if (lireRelais()) {
+    if (navigator.onLine === false) return;
+    let ok = null; try { ok = await jetonParRelais(true); } catch (_) { return; }   // pas de réseau : on réessaiera dans 15 s
+    if (ok) { if (stockage.etatSync().reconnexion || stockage.etatSync().attente) synchroniser(); majEtat(); return; }
+    // Refus : on réessaie (Apps Script a parfois des ratés) ; l'ancienne méthode seulement après plusieurs refus de suite.
+    if (relaisRefus < REFUS_AVANT_ABANDON) return;
   }
   if (!compte || Date.now() - echec < 10 * 60 * 1000) return;            // jamais connecté, ou essai raté il y a peu
   if (navigator.onLine === false || !momentCalme(retourApp)) return;
@@ -4847,7 +4858,13 @@ async function demarrageDrive() {
     ecranGoogle('Connexion Google refusée ou annulée (' + retour.erreur + ').'); return;
   }
   jetonDrive = lireJeton();
-  if (!jetonDrive && lireRelais() && navigator.onLine !== false) { try { jetonDrive = await jetonParRelais(true); } catch (_) {} }
+  if (!jetonDrive && lireRelais()) {
+    // Connexion permanente : on n'ouvre jamais l'écran Google tant que le relais n'a pas vraiment refusé plusieurs fois.
+    for (let i = 0; i < 2 && !jetonDrive && navigator.onLine !== false; i++) {
+      try { jetonDrive = await jetonParRelais(true); } catch (_) { break; }
+    }
+    if (!jetonDrive && (relaisReseau || relaisRefus < 2)) { await ouvrirDrive(null); return; }   // copie locale ; le jeton arrivera en arrière-plan
+  }
   if (!jetonDrive) {
     // Jeton expiré : si on s'est déjà connecté, on tente une reconnexion automatique sans écran.
     let deja = null; try { deja = localStorage.getItem('sb_compte'); } catch (_) {}
